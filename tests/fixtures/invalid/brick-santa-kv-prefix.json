@@ -1,0 +1,39 @@
+{
+  "$schema": "../../../schemas/app-manifest.schema.json",
+  "manifest_version": 1,
+  "application": {
+    "slug": "brick",
+    "name": "Brick Master Tracker",
+    "repository": "nyancol/Brick-Master-Tracker",
+    "owners": [{ "kind": "github", "id": "nyancol" }]
+  },
+  "environments": {
+    "prod": {
+      "status": "current",
+      "secrets": {
+        "openbao": {
+          "kv_mount": "secret",
+          "kv_prefix": "santa/prod",
+          "sources": [
+            {
+              "name": "app",
+              "fields": ["app_url", "session_secret"],
+              "status": "current"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "verification": {
+    "date": "2026-12-20",
+    "sources": [
+      {
+        "kind": "doc",
+        "label": "copy-paste error fixture",
+        "location": "tests/fixtures/invalid/brick-santa-kv-prefix.json",
+        "detail": "a brick manifest carrying santa's KV prefix: the semantic KV rule must resolve per slug (brick/prod), never hardcode the first app"
+      }
+    ]
+  }
+}

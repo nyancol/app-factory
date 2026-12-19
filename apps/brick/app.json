@@ -1,0 +1,666 @@
+{
+  "$schema": "../../schemas/app-manifest.schema.json",
+  "manifest_version": 1,
+  "application": {
+    "slug": "brick",
+    "name": "Brick Master Tracker",
+    "repository": "nyancol/Brick-Master-Tracker",
+    "description": "Brick of Honor / Brick of Shame transfer tracker (React 19 SPA + Express 5 API in one process, SQLite via better-sqlite3, pnpm). Second application onboarded through app-factory; proves the manifest format generalizes beyond Secret Santa.",
+    "owners": [
+      { "kind": "github", "id": "nyancol" }
+    ],
+    "platform": {
+      "arcane": {
+        "sync_name": "brick-tracker",
+        "sync_id": "05dfed49-755c-4865-8d0a-9ab7dfef8b6b",
+        "agent_id": "0",
+        "project_name": "brick-tracker",
+        "project_id": "5115b151-631e-4891-92e2-451cf785b953",
+        "project_directory": "brick-tracker",
+        "repository_url": "https://github.com/nyancol/Brick-Master-Tracker",
+        "branch": "main",
+        "compose_path": "compose.yaml",
+        "mode": "deploy",
+        "redeploy_policy": "always",
+        "sync_interval_minutes": 5,
+        "auto_sync": true,
+        "pull_image_after_sync": true,
+        "redeploy_after_sync": true,
+        "evidence": "Arcane v3.3.1 read on 2026-12-20: GET /api/agents/0/gitops/syncs + GET /api/agents/0/projects/{id}/runtime; the live OpenAPI spec defines syncInterval in minutes (5 here)"
+      }
+    }
+  },
+  "environments": {
+    "dev": {
+      "status": "current",
+      "deployment": {
+        "status": "current",
+        "channel": "local_host",
+        "origin": "http://localhost:5173",
+        "callback_url": "http://localhost:5173/api/auth/callback",
+        "health_check": {
+          "path": "/api/healthz",
+          "expected": "HTTP 200 with status ok",
+          "verified": false
+        },
+        "runbook": {
+          "repository": "nyancol/Brick-Master-Tracker",
+          "path": ".agents/skills/dev-env/SKILL.md"
+        },
+        "data_store": {
+          "kind": "sqlite",
+          "note": "host-run development instance; the database lives in the checkout (DATA_PATH=./brick-tracker-data with DB_PATH=./brick-tracker-data/brick.db and uploads under ./brick-tracker-data/uploads, pinned by the mise dev task; the directory is gitignored)"
+        },
+        "note": "started with the with-brick-dev launcher plus mise run dev (vite dev server mounts the Express API on /api); no .env.dev exists in worktrees by design; canonical dev port 5173 (override PORT when preprod holds it); callback from the documented .env.example default"
+      },
+      "identity": {
+        "openbao": {
+          "status": "current",
+          "auth_type": "approle",
+          "role_name": "brick-dev",
+          "policy_name": "brick-dev-policy",
+          "role_definition": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/brick/roles/brick-dev.json"
+          },
+          "policy_definition": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/brick/policies/brick-dev-policy.hcl"
+          },
+          "provisioning": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/brick/bootstrap.sh"
+          },
+          "provisioning_state": "provisioned",
+          "token_ttl": "1h (3600s live)",
+          "token_max_ttl": "24h (86400s live)",
+          "secret_id_ttl": "30d (2592000s, read from the live role configuration)",
+          "credential_location": "~/.config/openbao/brick-dev/ (role_id + secret_id, 0600, outside every repository; the directory exists on this workstation)",
+          "loader": {
+            "location": "scripts/with-brick-dev",
+            "behavior": "AppRole login with the on-disk credential pair, fetch secret/brick/dev/* (app plus pocketid/client_u2m), revoke the token immediately, then exec the command with the values in process memory; pins exactly two structural values (development environment identity and non-production node env); idempotent re-entry when both session and OIDC client secrets are already present",
+            "fail_closed": true,
+            "pass_through": "credential-absent fails closed here: missing credential files or a failed AppRole login abort with exit 1 (stronger than the prod entrypoint); the only pass-through is when both the session secret and the OIDC client secret are already set in the environment, in which case the command is execed unchanged"
+          },
+          "note": "live role configuration read on 2026-12-20 (GET auth/approle/role/brick-dev): secret_id_ttl 2592000 (30d), token_ttl 3600, token_max_ttl 86400 — matching the repository definition; the dev policy grants read on the whole shared tooling/ folder (the standard; santa's dev policy still grants only tooling/stitch)"
+        }
+      },
+      "secrets": {
+        "openbao": {
+          "status": "current",
+          "kv_mount": "secret",
+          "kv_prefix": "brick/dev",
+          "sources": [
+            {
+              "name": "app",
+              "fields": ["app_url", "session_secret"],
+              "status": "current",
+              "note": "verified live via metadata list (paths, versions and custom metadata only; the field inventory comes from the import mapping and the loaders)"
+            },
+            {
+              "name": "pocketid/client_u2m",
+              "fields": ["issuer", "client_id", "client_secret"],
+              "status": "current",
+              "note": "expires_at may be mirrored by the Pocket-ID rotation procedure once the 30-day policy has run for this client (owner convention); field presence beyond the three mapped names was not read"
+            }
+          ],
+          "import_tooling": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/brick/import-secrets.sh"
+          }
+        }
+      },
+      "identity_providers": {
+        "pocketid": {
+          "status": "gap",
+          "provider": "pocketid.patates.club",
+          "clients": [],
+          "note": "no dedicated dev Pocket-ID client was identified in a metadata-only read of all clients; dev login works without OIDC via the built-in dev test-user picker, and the dev KV entry pocketid/client_u2m exists but the backing client is unverified — owner to confirm whether dev OIDC is a real capability (the prod and [Test] clients carry host-run callbacks on ports 5173/5000 of a LAN hostname, which may be what host-run instances use)"
+        }
+      },
+      "observability": {
+        "status": "gap",
+        "stack": "LGTM (grafana/otel-lgtm)",
+        "otlp_endpoint": "unset",
+        "note": "dev deliberately stays dark by default (the dev launcher sets no OTLP endpoint) although the LGTM stack describes host-run dev instances as canonical exporters (loopback 127.0.0.1:4318, documented in .env.example) — divergence flagged for an owner decision; telemetry.ts would label the instance with the dev environment name (APP_ENV default)"
+      }
+    },
+    "preprod": {
+      "status": "current",
+      "deployment": {
+        "status": "current",
+        "channel": "github_actions_slot",
+        "origin": "https://brique-dev.patates.club",
+        "callback_url": "https://brique-dev.patates.club/api/auth/callback",
+        "health_check": {
+          "path": "/api/healthz",
+          "expected": "HTTP 200 with status ok per preprod-verify.sh (which also checks the SPA root, the OIDC login redirect and clean boot logs)",
+          "verified": false
+        },
+        "compose_files": [
+          {
+            "repository": "nyancol/Brick-Master-Tracker",
+            "path": "compose.yaml",
+            "note": "base file, shared with prod"
+          },
+          {
+            "repository": "nyancol/Brick-Master-Tracker",
+            "path": "compose.preprod.yaml",
+            "note": "preprod overlay: own container name brick-tracker-preprod, host port 5173, named volume, pinned app/telemetry environment identity"
+          }
+        ],
+        "workflow": {
+          "repository": "nyancol/Brick-Master-Tracker",
+          "path": ".github/workflows/preprod-preview.yml"
+        },
+        "runbook": {
+          "repository": "nyancol/Brick-Master-Tracker",
+          "path": ".agents/skills/ops-preview/SKILL.md"
+        },
+        "reverse_proxy": {
+          "definition": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "ReverseProxy/Caddyfile"
+          },
+          "site": ":8089",
+          "upstream": "brick-tracker-preprod:5173",
+          "verified": true
+        },
+        "networks": ["caddy_public", "telemetry", "openbao_default"],
+        "data_store": {
+          "kind": "sqlite",
+          "container_path": "/app/data",
+          "volume": "brick-tracker-preprod-data",
+          "note": "named volume owned by the brick-preprod compose project (the overlay overrides the prod bind mount)"
+        },
+        "note": "single preview slot on the homelab host, label-gated (preview label on a PR to main), same-repo branches only, forks refused outright (staging secrets are fetched on the homelab host); the slot is evicted by the next preview and torn down on PR close or label removal; the slot was not running at verification time (expected — it exists only while a preview is requested); origin verified via the overlay's public base URL and the Pocket-ID [Test] client callback; the overlay pins the staging environment identity in both the app badge and the node env"
+      },
+      "identity": {
+        "openbao": {
+          "status": "current",
+          "auth_type": "github_oidc",
+          "role_name": "brick-preprod",
+          "policy_name": "brick-preprod-policy",
+          "role_definition": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/brick/jwt-roles/brick-preprod.json"
+          },
+          "policy_definition": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/brick/policies/brick-preprod-policy.hcl"
+          },
+          "provisioning": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/brick/bootstrap.sh"
+          },
+          "provisioning_state": "unknown",
+          "token_ttl": "15m (repository definition)",
+          "token_max_ttl": "30m (repository definition)",
+          "bound_audiences": ["openbao"],
+          "bound_claims": {
+            "repository": "nyancol/Brick-Master-Tracker",
+            "environment": "preprod",
+            "job_workflow_ref": "nyancol/Brick-Master-Tracker/.github/workflows/preprod-preview.yml@*"
+          },
+          "credential_location": "none stored: the workflow mints a short-lived GitHub OIDC JWT (job-level id-token write plus the preprod GitHub environment) and exchanges it at the OpenBao auth/github mount; a legacy repo secret (the former preprod env file) remains wired as a fallback in the workflow and is used only when the OpenBao fetcher fails (flagged loudly in the log, to be removed after cutover verification)",
+          "loader": {
+            "definition": {
+              "repository": "nyancol/Brick-Master-Tracker",
+              "path": ".agents/skills/ops-preview/scripts/preprod-secrets.sh"
+            },
+            "behavior": "exchange the Actions JWT for a short-lived OpenBao token, read secret/brick/preprod/*, assemble .env.preprod (0600) on the runner; the structural non-secret block is versioned in the script; a required value left empty aborts before the deploy step runs; a local run without OIDC requires an explicit BAO_TOKEN (which is never revoked by the script because it is not the script's own)",
+            "fail_closed": true,
+            "pass_through": "without a JWT (and without an explicit BAO_TOKEN) the fetch step aborts before any deploy step runs"
+          },
+          "note": "no stored long-lived credential by design; role facts (name, bound claims, TTLs) are repository-verified only: the live auth/github role list returned 403 to the operator identity on 2026-12-20 and was not bypassed — live role configuration remains unverified; the workflow's legacy repo-secret fallback remains wired (see credential_location) and its removal is remaining cutover cleanup for the owner"
+        }
+      },
+      "secrets": {
+        "openbao": {
+          "status": "current",
+          "kv_mount": "secret",
+          "kv_prefix": "brick/preprod",
+          "sources": [
+            {
+              "name": "app",
+              "fields": ["app_url", "session_secret"],
+              "status": "current",
+              "note": "verified live via metadata list (paths and custom metadata only)"
+            },
+            {
+              "name": "pocketid/client_u2m",
+              "fields": ["issuer", "client_id", "client_secret"],
+              "status": "current",
+              "note": "exactly two sub-secrets exist under this prefix (verified live); expires_at may be mirrored by the rotation procedure (owner convention, not read)"
+            }
+          ],
+          "import_tooling": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/brick/import-secrets.sh"
+          }
+        }
+      },
+      "identity_providers": {
+        "pocketid": {
+          "status": "current",
+          "provider": "pocketid.patates.club",
+          "clients": [
+            {
+              "name": "Brick Tracker [Test]",
+              "consumer": "client_u2m",
+              "callbacks": [
+                "https://brique-dev.patates.club/api/auth/callback",
+                "http://lol-nas.local:5173/api/auth/callback",
+                "http://lol-nas.local:5000/api/auth/callback"
+              ],
+              "kv_source": "brick/preprod/pocketid/client_u2m",
+              "status": "current",
+              "note": "verified live: client name and callback URLs (metadata only); the KV-to-client mapping rests on the documented per-consumer convention because the client_id stored in KV was never read; a dedicated [Test] client exists (the shared-client split recorded by the identity operator on 2026-12-12 was carried out), but it still carries two host-run LAN callbacks and one active secret with no expiry (see operations.rotation)"
+            }
+          ],
+          "note": "the [Test] display name is the owner's naming for the preprod tier — the canonical environment name stays preprod"
+        }
+      },
+      "observability": {
+        "status": "current",
+        "stack": "LGTM (grafana/otel-lgtm)",
+        "otlp_endpoint": "http://lgtm:4318",
+        "network": "telemetry",
+        "service_name": "brick-tracker",
+        "resource_attributes": {
+          "deployment.environment.name": "preprod"
+        },
+        "service_version_source": "package.json version, wired in server/telemetry.ts",
+        "note": "the preprod overlay attaches the shared telemetry network and pins the preprod environment attribute while keeping the service name stable, so prod and preprod are distinguished in the shared LGTM backend; no preprod-owned observability stack exists (the shared instance is canonical); live export was not verified this pass (no brick-ops Grafana token available to this read-only session)"
+      }
+    },
+    "prod": {
+      "status": "current",
+      "deployment": {
+        "status": "current",
+        "channel": "arcane_gitops",
+        "origin": "https://brique.patates.club",
+        "callback_url": "https://brique.patates.club/api/auth/callback",
+        "health_check": {
+          "path": "/api/healthz",
+          "expected": "HTTP 200 with status ok",
+          "verified": true
+        },
+        "compose_files": [
+          {
+            "repository": "nyancol/Brick-Master-Tracker",
+            "path": "compose.yaml",
+            "note": "the file the Arcane sync deploys (composePath compose.yaml); references no secret-bearing values and uses interpolation with defaults so a missing env file cannot fail compose config"
+          }
+        ],
+        "entrypoint": {
+          "repository": "nyancol/Brick-Master-Tracker",
+          "path": "docker/prod-entrypoint.mjs"
+        },
+        "reverse_proxy": {
+          "definition": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "ReverseProxy/Caddyfile"
+          },
+          "site": ":8090",
+          "upstream": "brick-tracker:5000",
+          "verified": true
+        },
+        "networks": ["caddy_public", "telemetry", "openbao_default"],
+        "data_store": {
+          "kind": "sqlite",
+          "container_path": "/app/data",
+          "note": "bind mount, not a named volume: the runtime service config mounts the host path under the Arcane project directory (selfhosted-deployments/brick-tracker/brick-tracker-data) at /app/data; SQLite in WAL mode with uploads under /app/data/uploads (schema and migrations in server/db.ts)"
+        },
+        "runtime": {
+          "observed_status": "running",
+          "observed_health": "healthy",
+          "sync_commit": "d694959a8f235868409a44de6137285db44afac8",
+          "evidence": "Arcane GET /api/agents/0/projects/{id}/runtime on 2026-12-20; the synced commit equals the repository main HEAD (d694959, merge of PR #21)"
+        },
+        "note": "prod is built from source at deploy time (project-scoped image brick-tracker:latest) and publishes host port 5000; the Arcane environment holds the OpenBao bootstrap pair plus structural values and, unlike santa, still carries legacy secret-bearing values as the documented rollback path — see identity.openbao; no secret value is copied into this manifest"
+      },
+      "identity": {
+        "openbao": {
+          "status": "current",
+          "auth_type": "approle",
+          "role_name": "brick-prod",
+          "policy_name": "brick-prod-policy",
+          "role_definition": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/brick/roles/brick-prod.json"
+          },
+          "policy_definition": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/brick/policies/brick-prod-policy.hcl"
+          },
+          "provisioning": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/brick/bootstrap.sh"
+          },
+          "provisioning_state": "provisioned",
+          "token_ttl": "1h (3600s live)",
+          "token_max_ttl": "24h (86400s live)",
+          "secret_id_ttl": "30d (2592000s, read from the live role configuration)",
+          "credential_location": "the Arcane brick-tracker project environment holds the OpenBao bootstrap pair (role id plus secret id of brick-prod) — verified by reading the runtime environment structure — and still carries the legacy pre-cutover values for the two secret-bearing variables (the rollback path), unlike the santa environment which holds only the pair plus structural values; every other value is structural and no secret value is copied into this manifest",
+          "loader": {
+            "definition": {
+              "repository": "nyancol/Brick-Master-Tracker",
+              "path": "docker/prod-entrypoint.mjs"
+            },
+            "behavior": "with a full bootstrap pair present: AppRole login, fetch secret/brick/prod/* (app plus pocketid/client_u2m), revoke the token, exec the app with values in process memory and the bootstrap secret id deleted from the child environment; an invalid pair (login failure) or only half a pair aborts the boot with exit 1, and any of the five required values (public base URL, session secret, OIDC issuer, client id, client secret) left empty aborts the boot with exit 1 (fail closed)",
+            "pass_through": "without any bootstrap pair the entrypoint passes through to the wrapped command with a legacy-path warning — the documented rollback path (design D7) and the preprod path; in prod this does not fail closed on absence: the Arcane environment still carries the legacy secret-bearing values, so the app boots on legacy delivery — pruning them after cutover verification is an owner decision (gap)",
+            "fail_closed": true
+          },
+          "note": "live role configuration read on 2026-12-20 (GET auth/approle/role/brick-prod): secret_id_ttl 2592000 (30d), token_ttl 3600, token_max_ttl 86400 — matching the repository definition; the pair-absent pass-through combined with the still-present legacy values is a gap (see loader.pass_through); the runtime environment also carries a malformed OIDC redirect value (a truncated scheme) which the app ignores while the public base URL is set (the base URL wins in server/auth.ts) — cosmetic drift worth fixing in the owning system"
+        }
+      },
+      "secrets": {
+        "openbao": {
+          "status": "current",
+          "kv_mount": "secret",
+          "kv_prefix": "brick/prod",
+          "sources": [
+            {
+              "name": "app",
+              "fields": ["app_url", "session_secret"],
+              "status": "current",
+              "note": "verified live via metadata list plus KV custom metadata (app brick, env prod, owner yann)"
+            },
+            {
+              "name": "pocketid/client_u2m",
+              "fields": ["issuer", "client_id", "client_secret"],
+              "status": "current",
+              "note": "second KV version present (rotated at least once); expires_at may be mirrored by the rotation procedure (owner convention, not read)"
+            }
+          ],
+          "import_tooling": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/brick/import-secrets.sh"
+          }
+        }
+      },
+      "identity_providers": {
+        "pocketid": {
+          "status": "current",
+          "provider": "pocketid.patates.club",
+          "clients": [
+            {
+              "name": "Brick Tracker",
+              "consumer": "client_u2m",
+              "callbacks": [
+                "https://brique.patates.club/api/auth/callback",
+                "https://brique-dev.patates.club/api/auth/callback",
+                "http://lol-nas.local:5173/api/auth/callback",
+                "http://lol-nas.local:5000/api/auth/callback"
+              ],
+              "kv_source": "brick/prod/pocketid/client_u2m",
+              "status": "current",
+              "note": "verified live: client name and callback URLs (metadata only); the KV-to-client mapping rests on the per-consumer convention because the client_id stored in KV was never read (the Arcane environment's legacy client id does equal this client's id, but that is the rollback-path value, not the KV value); shared-callback pattern — the prod client still lists the preprod callback plus two host-run LAN callbacks although a dedicated [Test] client exists; trimming is a rotation-time cleanup (owner decision)"
+            }
+          ],
+          "note": "the app's always-seeded service user (a machine account that transfers bricks and glosses chronicles via Bearer API tokens) is keyed on the Pocket-ID client 'Santa Operator' (client id verified via metadata; brick's env contract pins its subject as that client id): the mapping rests on the exact id match plus the owner's convention, the client carries no callbacks, and its three active secrets have non-policy expiries (162d, 76d, one never) — see operations.rotation; its credential is staged in santa's KV under the per-consumer convention, not in brick's"
+        }
+      },
+      "observability": {
+        "status": "current",
+        "stack": "LGTM (grafana/otel-lgtm)",
+        "definition": {
+          "repository": "nyancol/selfhosted-deployments",
+          "path": "Lgtm/compose.yaml",
+          "ref": "origin/main",
+          "note": "one shared LGTM instance for the whole host; the container lives on the shared telemetry network"
+        },
+        "otlp_endpoint": "http://lgtm:4318",
+        "network": "telemetry",
+        "service_name": "brick-tracker",
+        "resource_attributes": {
+          "deployment.environment.name": "production"
+        },
+        "service_version_source": "package.json version (resolved automatically in server/telemetry.ts, which also derives the environment attribute from the app environment when it is not set explicitly)",
+        "note": "verified: the Arcane runtime environment sets the OTLP endpoint, the service name and the production environment attribute; the app exports traces and metrics over OTLP HTTP and closes them on shutdown; live export health was not verified this pass (no brick-ops Grafana token available to this read-only session). The declarative Brick dashboard was removed from Lgtm/ at owner request on 2026-12-20 (PR #8 in the deployments repository) — no Brick dashboard exists today by decision, not by omission"
+      }
+    }
+  },
+  "operations": {
+    "build": {
+      "status": "current",
+      "evidence": [
+        {
+          "repository": "nyancol/Brick-Master-Tracker",
+          "path": ".github/workflows/ci.yml"
+        },
+        {
+          "repository": "nyancol/Brick-Master-Tracker",
+          "path": ".github/workflows/sast.yml"
+        }
+      ],
+      "detail": [
+        {
+          "name": "ci.yml",
+          "status": "current",
+          "reference": {
+            "repository": "nyancol/Brick-Master-Tracker",
+            "path": ".github/workflows/ci.yml"
+          },
+          "note": "merge gate on the self-hosted runner: typecheck, format check, production build, production-dependency audit failing at high or worse, full-history betterleaks secret scan with checksum-verified scanner install, Dockerfile build without push"
+        },
+        {
+          "name": "sast.yml",
+          "status": "current",
+          "reference": {
+            "repository": "nyancol/Brick-Master-Tracker",
+            "path": ".github/workflows/sast.yml"
+          },
+          "note": "semgrep SAST on main and pull requests"
+        },
+        {
+          "name": "pinned actions",
+          "status": "current",
+          "note": "third-party actions are pinned by commit SHA across the workflows"
+        },
+        {
+          "name": "dependabot",
+          "status": "current",
+          "reference": {
+            "repository": "nyancol/Brick-Master-Tracker",
+            "path": ".github/dependabot.yml"
+          },
+          "note": "npm and github-actions ecosystems, monthly schedule with a 7-day cooldown"
+        }
+      ]
+    },
+    "release": {
+      "status": "current",
+      "evidence": [
+        {
+          "repository": "nyancol/Brick-Master-Tracker",
+          "path": ".github/workflows/release.yml"
+        }
+      ],
+      "detail": [
+        {
+          "name": "tag-driven release",
+          "status": "current",
+          "reference": {
+            "repository": "nyancol/Brick-Master-Tracker",
+            "path": ".github/workflows/release.yml"
+          },
+          "note": "a v* tag push verifies the package version and a CHANGELOG entry, builds (server plus docker), attaches an SBOM and publishes the GitHub Release; the workflow performs no deploys — production follows main separately"
+        },
+        {
+          "name": "release process",
+          "status": "current",
+          "reference": {
+            "repository": "nyancol/Brick-Master-Tracker",
+            "path": ".agents/skills/ops-ship/SKILL.md"
+          },
+          "note": "pnpm version makes the bump plus changelog entry, a release PR is prepared, the human merges and pushes the tag; agents never push tags or merge release PRs; latest release v0.6.0 (2026-12-12)"
+        },
+        {
+          "name": "immutable artifact promotion",
+          "status": "planned",
+          "note": "prod promotion is currently by source (main merge, Arcane rebuilds at deploy into a project-scoped image); publishing a registry image and pinning its digest would make artifacts immutable — owner decision"
+        }
+      ]
+    },
+    "backup": {
+      "status": "gap",
+      "note": "no Brick backup exists in zerobyte today (verified read-only on 2026-12-20 against a copy of the zerobyte database); prod data is a bind mount under the Arcane project directory, which zerobyte does not mount, and no Brick repository, volume, schedule or task exists — the app's ops-data runbook documents a manual cold-copy procedure, which is a procedure, not scheduled coverage",
+      "evidence": [
+        {
+          "repository": "nyancol/Brick-Master-Tracker",
+          "path": ".agents/skills/ops-data/SKILL.md",
+          "note": "the manual stop/copy/start procedure and restore runbook; documented, not automated coverage"
+        },
+        {
+          "repository": "nyancol/selfhosted-deployments",
+          "path": "Backups/compose.yaml",
+          "note": "the zerobyte deployment on origin/main; no brick data path is mounted into it"
+        }
+      ],
+      "detail": [
+        {
+          "name": "zerobyte coverage",
+          "status": "gap",
+          "note": "current repositories, volumes and schedules cover caddy, immich, pocket-id, vaultwarden, places and LGTM only; there is no Brick repository, volume, schedule or task history (1566 task rows scanned, none for Brick), and the bind-mounted prod data path is not mounted into the zerobyte container (verified via a read-only database copy on 2026-12-20, no API key needed)"
+        },
+        {
+          "name": "manual cold copies",
+          "status": "gap",
+          "note": "ad-hoc snapshot directories from 2026-12-04 exist next to the prod bind mount; they are manual copies with no schedule, no freshness guarantee and no verified restore — not backup coverage"
+        },
+        {
+          "name": "restore runbook",
+          "status": "planned",
+          "note": "the stop/restore/start/integrity-check sequence with a rehearsal-first policy is documented in the ops-data skill but has never been verified against a real Brick snapshot because no scheduled backup exists"
+        },
+        {
+          "name": "prod bind-mount backup",
+          "status": "gap",
+          "note": "to be created: mount the prod data directory read-only into zerobyte (or move prod to a named volume first), add a restic repository and a nightly schedule, then verify a fresh snapshot before flipping this to current; a bind mount under the Arcane project directory also means a repo-side clean could destroy prod data — owner decision on placement"
+        },
+        {
+          "name": "preprod and dev data",
+          "status": "gap",
+          "note": "not backed up (disposable by design); the preprod named volume and the dev checkout data must never be a restore source or target for prod"
+        }
+      ]
+    },
+    "rotation": {
+      "status": "current",
+      "evidence": [
+        {
+          "repository": "nyancol/selfhosted-deployments",
+          "path": ".agents/skills/potatoid-operator/SKILL.md"
+        }
+      ],
+      "detail": [
+        {
+          "name": "Pocket-ID client secrets, 30-day expiry",
+          "status": "current",
+          "note": "owner policy since 2026-12-08: every generated client secret expires 30 days after creation; rotation is zero-downtime with overlapping active secrets and the expiry is mirrored into KV as the expires_at field; live metadata read on 2026-12-20 shows the prod client and the [Test] client each holding one policy-compliant 30-day secret expiring 2027-01-10 (21d remaining) plus one pre-policy secret with no expiry"
+        },
+        {
+          "name": "OpenBao AppRole SecretID, 30-day TTL",
+          "status": "current",
+          "note": "live role configuration for both brick-dev and brick-prod read on 2026-12-20 shows secret_id_ttl 2592000 (30 days), token_ttl 3600 and token_max_ttl 86400, matching the repository definitions; SecretID rotation is value-based (OpenBao 2.7 removed accessor endpoints) and belongs to the OpenBao operator bot"
+        },
+        {
+          "name": "pre-policy secrets without expiry",
+          "status": "gap",
+          "note": "the prod client holds one active secret with no expiry (created 2026-08-24) and the [Test] client holds one (created 2026-12-11); they predate the 30-day policy and should be pruned after the next overlap rotation"
+        },
+        {
+          "name": "Santa Operator service client secrets",
+          "status": "gap",
+          "note": "the shared service client that backs brick's seeded service user (and, by name, santa's brique integration) holds three active secrets with non-policy expiries measured on 2026-12-20: one to 2027-05-31 (162d), one with no expiry, one to 2027-03-06 (76d); rotation is cross-app — brick's env contract pins this client id as its service subject default — so the owner should rotate it with both apps in mind"
+        }
+      ]
+    },
+    "drift": {
+      "status": "gap",
+      "note": "partially covered: application compose drift is handled by Arcane; OpenBao desired-state drift is not detected automatically",
+      "detail": [
+        {
+          "name": "compose-file drift",
+          "status": "current",
+          "note": "Arcane autoSync pulls the canonical compose every 5 minutes (syncInterval is minutes) and the runtime exposes the synced commit, which this manifest records under prod.deployment.runtime"
+        },
+        {
+          "name": "OpenBao desired-state drift",
+          "status": "gap",
+          "note": "policy, role and JWT-role files sync to the OpenBao project directory, but applying them runs the per-app bootstrap script by hand and nothing compares live OpenBao state against the repository"
+        }
+      ]
+    },
+    "audit": {
+      "status": "gap",
+      "note": "no verified audit trail for OpenBao access or identity-provisioning events was found during this pass; audit devices, if any, were not inspected (operator identity lacks sys access, 403 left untouched)"
+    },
+    "offboarding": {
+      "status": "gap",
+      "note": "no documented offboarding procedure exists (revoking AppRoles and JWT roles, removing KV sub-secrets, removing Pocket-ID clients, deleting the Arcane project and sync); to be designed in app-factory and applied through the owning repositories"
+    }
+  },
+  "verification": {
+    "date": "2026-12-20",
+    "sources": [
+      {
+        "kind": "repo",
+        "label": "application repository",
+        "location": "nyancol/Brick-Master-Tracker",
+        "ref": "d694959a8f235868409a44de6137285db44afac8",
+        "detail": "main HEAD at verification: compose files, Dockerfile, prod entrypoint, dev launcher, workflows, ops skills, .env.example, server telemetry module"
+      },
+      {
+        "kind": "repo",
+        "label": "deployment desired state",
+        "location": "nyancol/selfhosted-deployments",
+        "detail": "OpenBao/openbao/apps/brick (policies, AppRoles, JWT role, import mapping, bootstrap), ReverseProxy/Caddyfile, Backups, Lgtm (origin/main, head 462863c)"
+      },
+      {
+        "kind": "api",
+        "label": "Arcane GitOps syncs and project runtime",
+        "location": "arcane.patates.club",
+        "detail": "read-only with fresh AppRole credentials: GET /api/agents/0/gitops/syncs, GET /api/agents/0/projects/{id}/runtime, GET /api/version (v3.3.1); no sync, redeploy or mutation"
+      },
+      {
+        "kind": "api",
+        "label": "OpenBao metadata and role configuration",
+        "location": "http://127.0.0.1:8200",
+        "detail": "KV metadata list for brick/{dev,preprod,prod} (paths, version counts and custom metadata only), live AppRole role configuration for brick-dev and brick-prod (TTLs), AppRole role list; no KV data values were read and the 403 on the auth/github role list was left untouched"
+      },
+      {
+        "kind": "api",
+        "label": "Pocket-ID client metadata only",
+        "location": "https://pocketid.patates.club",
+        "detail": "GET /api/admin/clients filtered to names, callbacks and client ids; per-client secret reads used for expiry metadata only — no secret value was read, copied or printed, and nothing was rotated (fresh read 2026-12-20)"
+      },
+      {
+        "kind": "live_config",
+        "label": "zerobyte backup inventory",
+        "location": "/var/lib/zerobyte/data/zerobyte.db (read-only copy via docker cp)",
+        "detail": "repositories, volumes, schedules and task history inspected read-only on 2026-12-20; no Brick repository, volume, schedule or task exists and no brick data path is mounted into the zerobyte container"
+      },
+      {
+        "kind": "endpoint",
+        "label": "prod health",
+        "location": "https://brique.patates.club/api/healthz",
+        "detail": "HTTP 200 with status ok (verified 2026-12-20)"
+      },
+      {
+        "kind": "live_config",
+        "label": "Arcane runtime environment structure",
+        "location": "arcane.patates.club",
+        "detail": "the prod service environment carries structural values, the OpenBao bootstrap pair and the legacy rollback values (see identity); bind-mount source and network attachments observed in the service config; no secret values were copied into this manifest"
+      },
+      {
+        "kind": "doc",
+        "label": "owner practices",
+        "location": "nyancol/selfhosted-deployments/.agents/skills/potatoid-operator/SKILL.md",
+        "detail": "30-day secret expiry (2026-12-08), zero-downtime overlap rotation, per-consumer KV convention, standard app onboarding (2026-12-11), shared-client split pattern (learned from brick, 2026-12-12); treated as owner policy, not universal fact"
+      }
+    ]
+  }
+}

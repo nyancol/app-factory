@@ -18,15 +18,43 @@ mechanical instead of tribal.
 
 ## Format: JSON, and why not YAML
 
-The first manifest was named `apps/santa/app.json` rather than `app.yaml` on
-purpose. The validator is standard-library-only (Python 3.9+, no third-party
-packages) so that validation is repeatable offline from any clean checkout —
-and the Python standard library has no YAML parser. Introducing a YAML
-dependency (PyYAML via pip/uv, or js-yaml via a package.json app-factory
-does not otherwise need) would trade repeatability for syntax. The schema
-itself is format-agnostic: if the owner later approves a YAML dependency,
-adding a YAML loader behind the same checks is a contained change and the
-manifest can move to `app.yaml` without semantic changes.
+Manifests are named `apps/<slug>/app.json` rather than `app.yaml` on purpose.
+The validator is standard-library-only (Python 3.9+, no third-party packages)
+so that validation is repeatable offline from any clean checkout — and the
+Python standard library has no YAML parser. Introducing a YAML dependency
+(PyYAML via pip/uv, or js-yaml via a package.json app-factory does not
+otherwise need) would trade repeatability for syntax. The schema itself is
+format-agnostic: if the owner later approves a YAML dependency, adding a YAML
+loader behind the same checks is a contained change and the manifest can move
+to `app.yaml` without semantic changes.
+
+## Reference manifests
+
+Two manifests currently exercise the format:
+
+- [`apps/santa/app.json`](../apps/santa/app.json) — Secret Santa, the first
+  application onboarded (the reference for the format itself).
+- [`apps/brick/app.json`](../apps/brick/app.json) — Brick Master Tracker, the
+  second application. It has a different slug, repository, deployment
+  channel facts, identity names, KV prefixes, Pocket-ID consumers and origins,
+  and it validates with the same schema and the same semantic rules — which is
+  the point of having a second manifest: nothing in the format, the validator
+  or the tests may assume the first application's values.
+
+## Multiple applications
+
+- One manifest per application at `apps/<slug>/app.json`; `slug` is the
+  lowercase identifier every convention derives from (KV prefixes
+  `<slug>/<env>`, OpenBao roles `<slug>-<env>`, per-consumer Pocket-ID KV
+  paths `<slug>/<env>/pocketid/<consumer>`).
+- `python3 tools/validate.py apps/` validates every manifest in the directory;
+  the self-test additionally pins the discovered set to exactly the expected
+  applications with unique slugs, so an accidental copy is caught, not just a
+  semantic mismatch inside one file.
+- Per-app facts are recorded per app: two apps may share platform components
+  (the same LGTM stack, the same Caddy file, the same OpenBao mount) while
+  keeping their own prefixes, roles and clients. Shared platform facts belong
+  to the owning repository's definition, which each manifest references.
 
 ## What a manifest is and is not
 
@@ -158,6 +186,7 @@ Cross-field consistency rules enforced beyond the schema:
 
 ```bash
 python3 tools/validate.py apps/santa/app.json   # one manifest
+python3 tools/validate.py apps/brick/app.json   # the other reference manifest
 python3 tools/validate.py apps/                 # every manifest
 python3 tests/run_tests.py                      # full self-test (fixtures included)
 ```

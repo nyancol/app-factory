@@ -27,6 +27,9 @@ import validate as validator  # noqa: E402
 
 SCHEMA = REPO_ROOT / "schemas" / "app-manifest.schema.json"
 REAL_MANIFEST = REPO_ROOT / "apps" / "santa" / "app.json"
+BRICK_MANIFEST = REPO_ROOT / "apps" / "brick" / "app.json"
+REAL_MANIFESTS = [REAL_MANIFEST, BRICK_MANIFEST]
+APPS_DIR = REPO_ROOT / "apps"
 FIXTURES_VALID = REPO_ROOT / "tests" / "fixtures" / "valid"
 FIXTURES_INVALID = REPO_ROOT / "tests" / "fixtures" / "invalid"
 
@@ -70,6 +73,12 @@ EXPECTED_FAILURES = {
         "sync_interval_seconds is not a valid field",
         "unknown property 'sync_interval_seconds'",
     ],
+    "brick-santa-kv-prefix.json": [
+        "expected the per-app/per-env KV prefix 'brick/prod'",
+    ],
+    "brick-santa-pocketid-path.json": [
+        "expected the per-consumer KV path 'brick/preprod/pocketid/client_u2m'",
+    ],
 }
 
 
@@ -98,7 +107,9 @@ def run_cli(*args):
 
 class ValidatorTests(unittest.TestCase):
     def test_real_manifest_validates(self):
-        self.assertEqual(errors_for(REAL_MANIFEST), [])
+        for manifest_path in REAL_MANIFESTS:
+            with self.subTest(manifest=str(manifest_path.relative_to(REPO_ROOT))):
+                self.assertEqual(errors_for(manifest_path), [])
 
     def test_minimal_fixture_validates(self):
         self.assertEqual(errors_for(FIXTURES_VALID / "minimal.json"), [])
@@ -173,7 +184,7 @@ class ValidatorTests(unittest.TestCase):
 
     def test_manifest_schema_reference_resolves(self):
         """Each manifest's $schema must resolve relative to the manifest file."""
-        for manifest_path in [REAL_MANIFEST, *(FIXTURES_VALID.glob("*.json"))]:
+        for manifest_path in [*REAL_MANIFESTS, *(FIXTURES_VALID.glob("*.json"))]:
             manifest = json.loads(manifest_path.read_text())
             ref = manifest.get("$schema")
             self.assertTrue(ref, f"{manifest_path} has no $schema reference")
@@ -206,14 +217,69 @@ class ValidatorTests(unittest.TestCase):
                 ignore=shutil.ignore_patterns(".git", "__pycache__", "*.pyc"),
             )
             result = subprocess.run(
-                [sys.executable, "tools/validate.py", "apps/santa/app.json"],
+                [sys.executable, "tools/validate.py", "apps/"],
                 cwd=target,
                 capture_output=True,
                 text=True,
                 check=False,
             )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertIn("OK", result.stdout)
+            self.assertEqual(result.stdout.count("OK  "), 2, result.stdout)
+            self.assertIn("2 manifest(s) valid", result.stdout)
+
+    def test_apps_directory_discovers_exactly_santa_and_brick(self):
+        """The discovered application set is exactly {santa, brick} with unique slugs."""
+        manifests = sorted(APPS_DIR.glob("*/app.json"))
+        self.assertEqual(
+            [path.parent.name for path in manifests],
+            ["brick", "santa"],
+            "apps/ must contain exactly the two reference manifests",
+        )
+        slugs = [json.loads(path.read_text())["application"]["slug"] for path in manifests]
+        self.assertEqual(len(slugs), len(set(slugs)), "application slugs must be unique")
+        self.assertEqual(set(slugs), {"santa", "brick"})
+
+    def test_brick_semantics_follow_brick_values(self):
+        """Brick's naming, KV paths and callbacks must follow brick values — the
+        semantic rules are slug-relative, never hardcoded to the first app."""
+        brick = json.loads(BRICK_MANIFEST.read_text())
+        santa = json.loads(REAL_MANIFEST.read_text())
+        self.assertEqual(brick["application"]["slug"], "brick")
+        for env_key, env in brick["environments"].items():
+            openbao = (env.get("identity") or {}).get("openbao") or {}
+            expected_role = f"brick-{env_key}"
+            if openbao:
+                self.assertEqual(openbao["role_name"], expected_role)
+                self.assertEqual(openbao["policy_name"], f"brick-{env_key}-policy")
+            secrets = (env.get("secrets") or {}).get("openbao") or {}
+            if secrets:
+                self.assertEqual(secrets["kv_prefix"], f"brick/{env_key}")
+            clients = (((env.get("identity_providers") or {}).get("pocketid")) or {}).get(
+                "clients"
+            ) or []
+            for client in clients:
+                self.assertEqual(
+                    client["kv_source"], f"brick/{env_key}/pocketid/{client['consumer']}"
+                )
+        # No santa-owned value may appear in brick's own coordinates.
+        brick_text = BRICK_MANIFEST.read_text()
+        self.assertNotIn('"kv_prefix": "santa/', brick_text)
+        self.assertNotIn('"kv_source": "santa/', brick_text)
+        self.assertNotIn("santa-dev\n", brick_text)
+        # The two apps must genuinely differ (a manifest copied verbatim would
+        # satisfy nothing): origins, KV prefixes and role names are per-app.
+        self.assertNotEqual(
+            brick["environments"]["prod"]["deployment"]["origin"],
+            santa["environments"]["prod"]["deployment"]["origin"],
+        )
+        self.assertNotEqual(
+            brick["environments"]["prod"]["identity"]["openbao"]["role_name"],
+            santa["environments"]["prod"]["identity"]["openbao"]["role_name"],
+        )
+        # Brick's callback still validates against brick's origin by URL parsing.
+        prod_origin = brick["environments"]["prod"]["deployment"]["origin"]
+        prod_callback = brick["environments"]["prod"]["deployment"]["callback_url"]
+        self.assertTrue(validator._callback_within_origin(prod_callback, prod_origin))
 
 
 class SchemaTests(unittest.TestCase):
