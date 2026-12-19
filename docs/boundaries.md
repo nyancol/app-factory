@@ -94,10 +94,13 @@ One OpenBao identity per app per tier, with the tier-appropriate auth:
   under a role whose bound claims pin the repository, the environment and the
   exact workflow ref, and receives a token that lives minutes.
 - **prod — AppRole plus a workload loader.** The scheduler (Arcane) holds
-  only the bootstrap pair; the app's entrypoint performs AppRole login,
-  fetches the tier's KV sub-secrets, revokes the token, deletes the SecretID
-  from the child environment, and execs the app. Every loader fails closed:
-  a missing required value aborts the boot instead of degrading silently.
+  the bootstrap pair; the app's entrypoint performs AppRole login, fetches
+  the tier's KV sub-secrets, revokes the token, deletes the SecretID from the
+  child environment, and execs the app. With the pair present the loader
+  fails closed (invalid or half a pair, or a missing required value, abort
+  the boot); without any pair it passes through to the wrapped command, and
+  the app's own production config check is the backstop — pass-through at
+  the entrypoint level is recorded as a gap in the manifest.
 - Secrets are stored per source system as KV sub-secrets under
   `secret/<app>/<env>/` (one sub-secret per consumer, e.g. `app`,
   `pocketid/client_u2m`, `resend`), with KV custom metadata (`type`, `app`,
@@ -111,8 +114,9 @@ generalize them beyond this platform without re-verification:
 
 - **30-day secret expiry.** Pocket-ID client secrets are created with a
   30-day `expiresAt` (owner policy since 2026-12-08); OpenBao AppRole
-  SecretIDs carry `secret_id_ttl` of 2592000 seconds (30 days). Secrets that
-  predate the policy have no expiry and are pruned after the next rotation.
+  SecretIDs carry a live `secret_id_ttl` of 2592000 (30 days), read from the
+  live role configuration on 2026-12-20. Secrets that predate the policy have
+  no expiry and are pruned after the next rotation.
 - **Overlap-safe rotation.** Pocket-ID accepts multiple active client
   secrets; rotation adds a new secret, stages it into KV, and prunes the old
   one only after the consumer is confirmed working. Old deployments keep
@@ -120,16 +124,19 @@ generalize them beyond this platform without re-verification:
 - **Secrets delivery.** OpenBao KV v2 under mount `secret`; per-app/per-env
   prefixes; loaders fetch-and-revoke (no long-lived tokens in workloads).
 - **Deployment.** Arcane GitOps syncs the app repository into a project and
-  redeploys per its policy (santa: every 5s, redeploy always, built from
-  source). OpenBao config files sync into the OpenBao project but the
-  bootstrap that applies them runs manually.
+  redeploys per its policy (santa: every 5 minutes — `syncInterval` is
+  minutes — redeploy always, built from source). OpenBao config files sync
+  into the OpenBao project but the bootstrap that applies them runs manually.
 - **Observability.** One shared LGTM stack (`Lgtm/compose.yaml`), OTLP over
   the shared `telemetry` network at `http://lgtm:4318` (loopback-only for
   host-run instances), instances distinguished by `service.name` and
   `deployment.environment` resource attributes.
-- **Backups.** zerobyte (restic) snapshots prod SQLite volumes nightly to a
-  Pi-side REST repo; restores run only on explicit order, rehearsal first.
-  Backup coverage per app is recorded in the app manifest.
+- **Backups.** zerobyte (restic) snapshots volumes nightly to Pi-side REST
+  repos, and restores run only on explicit order, rehearsal first — the
+  current inventory (verified read-only on 2026-12-20) covers vaultwarden,
+  immich, pocket-id, places and LGTM. Coverage is per app and per volume:
+  a backup a runbook mentions but zerobyte does not have does not exist.
+  App manifests record backup as a gap until a fresh snapshot proves it.
 
 ## Known platform drift observed during verification
 

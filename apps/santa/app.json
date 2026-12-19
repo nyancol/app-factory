@@ -1,5 +1,5 @@
 {
-  "$schema": "../schemas/app-manifest.schema.json",
+  "$schema": "../../schemas/app-manifest.schema.json",
   "manifest_version": 1,
   "application": {
     "slug": "santa",
@@ -22,11 +22,11 @@
         "compose_path": "compose.yaml",
         "mode": "deploy",
         "redeploy_policy": "always",
-        "sync_interval_seconds": 5,
+        "sync_interval_minutes": 5,
         "auto_sync": true,
         "pull_image_after_sync": true,
         "redeploy_after_sync": true,
-        "evidence": "Arcane v3.3.1 read on 2026-12-19: GET /api/agents/0/gitops/syncs + GET /api/agents/0/projects/{id}/runtime"
+        "evidence": "Arcane v3.3.1 read on 2026-12-19: GET /api/agents/0/gitops/syncs + GET /api/agents/0/projects/{id}/runtime; the live OpenAPI spec defines syncInterval in minutes (5 here)"
       }
     }
   },
@@ -72,16 +72,17 @@
             "path": "OpenBao/openbao/apps/santa/bootstrap.sh"
           },
           "provisioning_state": "provisioned",
-          "token_ttl": "1h",
-          "token_max_ttl": "24h",
-          "secret_id_ttl": "30d (2592000s)",
+          "token_ttl": "1h (3600s live)",
+          "token_max_ttl": "24h (86400s live)",
+          "secret_id_ttl": "30d (2592000s, read from the live role configuration)",
           "credential_location": "~/.config/openbao/santa-dev/ (role_id + secret_id, 0600, outside every repository)",
           "loader": {
             "location": "~/.local/bin/with-santa-dev",
             "behavior": "AppRole login with the on-disk credential pair, fetch secret/santa/dev/*, revoke the token immediately, then exec the command with the values in process memory; the policy also grants read on secret/tooling/stitch for the Stitch integration",
-            "fail_closed": true
+            "fail_closed": true,
+            "pass_through": "no pass-through path: the launcher refuses to run without the credential pair"
           },
-          "note": "AppRole verified live in the auth/approle/role list on 2026-12-19; role and policy definitions verified in the owning repository"
+          "note": "live role configuration read on 2026-12-20 (GET auth/approle/role/santa-dev): secret_id_ttl 2592000 (30d), token_ttl 3600, token_max_ttl 86400 — matching the repository definition; the historical non-expiring configuration no longer holds"
         }
       },
       "secrets": {
@@ -192,8 +193,8 @@
             "path": "OpenBao/openbao/apps/santa/bootstrap.sh"
           },
           "provisioning_state": "unknown",
-          "token_ttl": "15m",
-          "token_max_ttl": "30m",
+          "token_ttl": "15m (repository definition)",
+          "token_max_ttl": "30m (repository definition)",
           "bound_audiences": ["openbao"],
           "bound_claims": {
             "repository": "nyancol/secret-santa",
@@ -206,10 +207,11 @@
               "repository": "nyancol/secret-santa",
               "path": ".agents/skills/ops-preview/scripts/preprod-secrets.sh"
             },
-            "behavior": "exchange the Actions JWT for a 15m OpenBao token, read secret/santa/preprod/*, assemble .env.preprod (0600) on the runner, structural non-secret values versioned in the script; a local run without OIDC requires an explicit BAO_TOKEN",
-            "fail_closed": true
+            "behavior": "exchange the Actions JWT for a short-lived OpenBao token, read secret/santa/preprod/*, assemble .env.preprod (0600) on the runner; the script fails loudly when a required value is missing and the structural non-secret values are versioned in the script; a local run without OIDC requires an explicit BAO_TOKEN",
+            "fail_closed": true,
+            "pass_through": "without a JWT (and without an explicit BAO_TOKEN) the fetch step aborts before any deploy step runs"
           },
-          "note": "no stored long-lived credential by design; a live read of the auth/github role list was denied (403) to the operator identity and was not bypassed — the role is verified via the owning repository plus the workflow contract, live confirmation pending"
+          "note": "no stored long-lived credential by design; role facts (name, bound claims, TTLs) are repository-verified only: both a live auth/github role list and a single live role GET returned 403 to the operator identity on 2026-12-20 and were not bypassed — live role configuration remains unverified"
         }
       },
       "secrets": {
@@ -262,7 +264,7 @@
               "callbacks": ["https://santa-staging.patates.club/api/auth/callback"],
               "kv_source": "santa/preprod/pocketid/client_u2m",
               "status": "current",
-              "note": "verified: Pocket-ID client name and callback (metadata only) plus the KV path convention; the KV client_id value itself is never read by app-factory. The [Test] display name is the owner's naming for the preprod tier — the canonical environment name stays preprod"
+              "note": "verified live: client name and callback URLs (metadata only); the KV-to-client mapping rests on the documented per-consumer convention because the client_id stored in KV was never read. The [Test] display name is the owner's naming for the preprod tier — the canonical environment name stays preprod"
             }
           ],
           "note": "the client also holds a brique_user service client (see prod block); preprod currently has one active secret without expiry (pre-policy creation) — see operations.rotation"
@@ -342,19 +344,20 @@
             "path": "OpenBao/openbao/apps/santa/bootstrap.sh"
           },
           "provisioning_state": "provisioned",
-          "token_ttl": "1h",
-          "token_max_ttl": "24h",
-          "secret_id_ttl": "30d (2592000s)",
-          "credential_location": "Arcane Secret Santa project environment: the bootstrap pair only (BAO_ROLE_ID plus BAO_SECRET_ID), verified by reading the runtime environment structure; no secret values live there",
+          "token_ttl": "1h (3600s live)",
+          "token_max_ttl": "24h (86400s live)",
+          "secret_id_ttl": "30d (2592000s, read from the live role configuration)",
+          "credential_location": "the Arcane Secret Santa project environment holds the OpenBao bootstrap pair (BAO_ROLE_ID plus BAO_SECRET_ID) — verified by reading the runtime environment structure; every other secret value is fetched at boot by the entrypoint and is not stored in the Arcane environment, and no secret value is copied into this manifest",
           "loader": {
             "definition": {
               "repository": "nyancol/secret-santa",
               "path": "docker/prod-entrypoint.mjs"
             },
-            "behavior": "AppRole login, fetch secret/santa/prod/*, revoke the token, exec the app with values in process memory; fails closed when any required value is missing and deletes BAO_SECRET_ID from the child environment; without a bootstrap pair it passes through (the dev/preprod path)",
+            "behavior": "with a full bootstrap pair present: AppRole login, fetch secret/santa/prod/*, revoke the token, exec the app with values in process memory and BAO_SECRET_ID deleted from the child environment; an invalid pair (login failure) or only half a pair aborts the boot with exit 1, and any required fetched value left empty aborts the boot with exit 1 (fail closed)",
+            "pass_through": "without any bootstrap pair the entrypoint passes through to the wrapped command without fetching anything (the dev/preprod path); in prod the app's own production config check is the backstop — SESSION_SECRET is required and must be at least 32 characters, so the boot aborts with exit 1 — but the entrypoint itself does not fail closed on absence, which is recorded as a gap",
             "fail_closed": true
           },
-          "note": "AppRole verified live in the auth/approle/role list on 2026-12-19"
+          "note": "live role configuration read on 2026-12-20 (GET auth/approle/role/santa-prod): secret_id_ttl 2592000 (30d), token_ttl 3600, token_max_ttl 86400 — matching the repository definition; the pair-absent pass-through is a gap (see loader.pass_through)"
         }
       },
       "secrets": {
@@ -410,7 +413,7 @@
               ],
               "kv_source": "santa/prod/pocketid/client_u2m",
               "status": "current",
-              "note": "shared-callback pattern: the prod client also lists the staging callback while a dedicated preprod client exists — trimming the staging callback is a rotation-time cleanup (owner decision)"
+              "note": "verified live: client name and callback URLs (metadata only); the KV-to-client mapping rests on the documented per-consumer convention because the client_id stored in KV was never read; shared-callback pattern — the prod client also lists the staging callback while a dedicated preprod client exists, so trimming it is a rotation-time cleanup (owner decision)"
             },
             {
               "name": "brique_user",
@@ -517,28 +520,35 @@
       ]
     },
     "backup": {
-      "status": "current",
+      "status": "gap",
+      "note": "no Secret Santa backup exists in zerobyte today (verified read-only on 2026-12-20 against a copy of the zerobyte database); the nightly prod snapshot described by the app's ops-data runbook is stale documentation, not live coverage",
       "evidence": [
         {
           "repository": "nyancol/secret-santa",
-          "path": ".agents/skills/ops-data/SKILL.md"
+          "path": ".agents/skills/ops-data/SKILL.md",
+          "note": "the documented (stale) runbook; its claims are not live"
+        },
+        {
+          "repository": "nyancol/selfhosted-deployments",
+          "path": "Backups/compose.yaml",
+          "note": "the zerobyte deployment; the secret-santa-data volume is not mounted into it"
         }
       ],
       "detail": [
         {
-          "name": "prod SQLite nightly snapshot",
-          "status": "current",
-          "note": "zerobyte snapshots the prod data volume nightly into the secret-santa-in-pi restic repo on the Pi (WAL-aware, read-only volume mount); owner-documented, not independently re-verified on this pass"
-        },
-        {
-          "name": "restore on explicit order",
-          "status": "current",
-          "note": "restores replace the prod volume only on an explicit order, with a stop, restore-into-volume, start and integrity-check sequence; rehearsal-first policy"
-        },
-        {
-          "name": "independent re-verification",
+          "name": "zerobyte coverage",
           "status": "gap",
-          "note": "no zerobyte API key exists, so snapshot freshness was not independently verified; the freshness check (newest Secret-Santa snapshot under 26h) belongs in the owner's weekly report"
+          "note": "current repositories, volumes and schedules cover vaultwarden, immich, pocket-id, places and LGTM only; there is no Secret Santa repository, volume, schedule or task history, and the secret-santa-data volume is not mounted into the zerobyte container (verified via a read-only database copy on 2026-12-20, no API key needed)"
+        },
+        {
+          "name": "restore runbook",
+          "status": "planned",
+          "note": "the stop/restore-into-volume/start/integrity-check sequence with a rehearsal-first policy is documented in the ops-data skill but has never been verified against a real santa snapshot because none exists"
+        },
+        {
+          "name": "prod SQLite backup",
+          "status": "gap",
+          "note": "to be created: mount the secret-santa-data volume read-only into zerobyte, add a restic repository and a nightly schedule, then verify a fresh snapshot before flipping this to current"
         },
         {
           "name": "preprod and dev data",
@@ -559,17 +569,17 @@
         {
           "name": "Pocket-ID client secrets, 30-day expiry",
           "status": "current",
-          "note": "owner policy since 2026-12-08: every generated client secret expires 30 days after creation; rotation is zero-downtime with overlapping active secrets and the expiry is mirrored into KV as the expires_at field; live check 2026-12-19 shows active secrets with 30-day and 90-day horizons"
+          "note": "owner policy since 2026-12-08: every generated client secret expires 30 days after creation; rotation is zero-downtime with overlapping active secrets and the expiry is mirrored into KV as the expires_at field; live metadata read on 2026-12-20 shows the prod client holding active secrets at 76d and 18d remaining plus two with no expiry, and the [Test] client holding one secret that never expires — only the 18d one is a policy-compliant 30-day secret (the 76d one was created 2026-12-06, before the policy, with a 90-day horizon); the no-expiry secrets are tracked in the gap below"
         },
         {
           "name": "OpenBao AppRole SecretID, 30-day TTL",
           "status": "current",
-          "note": "santa-dev and santa-prod role definitions pin secret_id_ttl 2592000 (30 days); SecretID rotation is value-based (OpenBao 2.7 removed accessor endpoints) and belongs to the OpenBao operator bot"
+          "note": "live role configuration for both santa-dev and santa-prod read on 2026-12-20 shows secret_id_ttl 2592000 (30 days), token_ttl 3600 and token_max_ttl 86400, matching the repository definitions; SecretID rotation is value-based (OpenBao 2.7 removed accessor endpoints) and belongs to the OpenBao operator bot"
         },
         {
           "name": "pre-policy secrets without expiry",
           "status": "gap",
-          "note": "the prod client still holds two active secrets with no expiry and the preprod [Test] client holds one; they predate the 30-day policy and should be pruned after the next overlap rotation"
+          "note": "the prod client still holds two active secrets with no expiry (created 2026-11-29 and 2026-12-08) and the preprod [Test] client holds one (2026-12-08); they predate the 30-day policy and should be pruned after the next overlap rotation"
         },
         {
           "name": "Resend key and GitHub App key rotation",
@@ -585,7 +595,7 @@
         {
           "name": "compose-file drift",
           "status": "current",
-          "note": "Arcane autoSync pulls the canonical compose every 5s and the runtime exposes the synced commit, which this manifest records under prod.deployment.runtime"
+          "note": "Arcane autoSync pulls the canonical compose every 5 minutes (syncInterval is minutes) and the runtime exposes the synced commit, which this manifest records under prod.deployment.runtime"
         },
         {
           "name": "OpenBao desired-state drift",
@@ -627,21 +637,33 @@
       },
       {
         "kind": "api",
-        "label": "OpenBao metadata only",
+        "label": "OpenBao metadata and role configuration",
         "location": "http://127.0.0.1:8200",
-        "detail": "KV metadata list for santa/{dev,preprod,prod} (paths and custom metadata only), AppRole role list; no KV data values were read and no 403 was bypassed"
+        "detail": "KV metadata list for santa/{dev,preprod,prod} (paths and custom metadata only), live AppRole role configuration for santa-dev and santa-prod (TTLs), AppRole role list; no KV data values were read and every 403 was left untouched"
       },
       {
         "kind": "api",
         "label": "Pocket-ID client metadata only",
         "location": "https://pocketid.patates.club",
-        "detail": "GET /api/admin/clients filtered to names and callback URLs; no client secrets read, nothing rotated"
+        "detail": "GET /api/admin/clients filtered to names, callbacks and secret expiry metadata; no client secrets read, nothing rotated (fresh read 2026-12-20)"
+      },
+      {
+        "kind": "live_config",
+        "label": "zerobyte backup inventory",
+        "location": "/var/lib/zerobyte/data/zerobyte.db (read-only copy via the container)",
+        "detail": "repositories, volumes, schedules and task history inspected read-only on 2026-12-20; no Secret Santa repository, volume, schedule or task exists and the santa volume is not mounted into the container"
       },
       {
         "kind": "endpoint",
         "label": "prod health",
         "location": "https://santa.patates.club/api/health",
-        "detail": "HTTP 200, status ok, db ok, version 0.15.0"
+        "detail": "HTTP 200, status ok, db ok, version 0.15.0 (verified 2026-12-19)"
+      },
+      {
+        "kind": "api",
+        "label": "Arcane syncInterval unit",
+        "location": "arcane.patates.club",
+        "detail": "the live OpenAPI spec (GitOpsSync.syncInterval) defines the interval in minutes, confirming the 5 as minutes"
       },
       {
         "kind": "live_config",

@@ -63,6 +63,13 @@ EXPECTED_FAILURES = {
     "gap-without-note.json": [
         "status 'gap' requires a 'note'",
     ],
+    "callback-lookalike.json": [
+        "is not on the tier origin",
+    ],
+    "interval-units.json": [
+        "sync_interval_seconds is not a valid field",
+        "unknown property 'sync_interval_seconds'",
+    ],
 }
 
 
@@ -111,7 +118,7 @@ class ValidatorTests(unittest.TestCase):
         strings = [text for _, text in validator.iter_strings(manifest)]
         allowed_samples = [
             "santa/prod/pocketid/client_u2m",  # KV path
-            "secret-santa-in-pi",  # restic repo name
+            "secret-santa-data",  # docker volume name
             "client_u2m",  # consumer name
             "package.json version unless an explicit service version is set in the environment",
             "64654a0efd3c39660656a0a124e85cdc64982880",  # 40-hex git commit
@@ -124,6 +131,57 @@ class ValidatorTests(unittest.TestCase):
         errors = []
         validator.semantic_checks(manifest, errors)
         self.assertEqual(errors, [])
+
+    def test_arcane_interval_units_are_minutes(self):
+        """Arcane's syncInterval is minutes: the seconds-named field must not
+        exist in the schema, the manifest or anywhere in the tree, and the
+        validator must reject it."""
+        schema_text = SCHEMA.read_text()
+        manifest_text = REAL_MANIFEST.read_text()
+        self.assertNotIn("sync_interval_seconds", schema_text)
+        self.assertNotIn("sync_interval_seconds", manifest_text)
+        schema = load_schema()
+        self.assertIn("sync_interval_minutes", schema["$defs"]["arcane"]["properties"])
+        manifest = validator.load_manifest(REAL_MANIFEST)
+        arcane = manifest["application"]["platform"]["arcane"]
+        self.assertEqual(arcane["sync_interval_minutes"], 5)
+        self.assertNotIn("sync_interval_seconds", arcane)
+        fixture = FIXTURES_INVALID / "interval-units.json"
+        errors = errors_for(fixture)
+        self.assertTrue(any("sync_interval_seconds is not a valid field" in message for _, message in errors))
+
+    def test_callback_within_origin_by_url_parsing(self):
+        origin = "https://santa.patates.club"
+        self.assertTrue(validator._callback_within_origin(
+            "https://santa.patates.club/api/auth/callback", origin))
+        self.assertTrue(validator._callback_within_origin(
+            "https://santa.patates.club:443/api/auth/callback", origin))  # effective port match
+        self.assertTrue(validator._callback_within_origin(
+            "http://localhost:3222/api/auth/callback", "http://localhost:3222"))
+        # lookalike host: string prefix matches, parsed host does not
+        self.assertFalse(validator._callback_within_origin(
+            "https://santa.patates.club.evil.example/api/auth/callback", origin))
+        self.assertFalse(validator._callback_within_origin(
+            "https://evil.example/?next=https://santa.patates.club/api/auth/callback", origin))
+        # scheme / port / path mismatches
+        self.assertFalse(validator._callback_within_origin(
+            "http://santa.patates.club/api/auth/callback", origin))
+        self.assertFalse(validator._callback_within_origin(
+            "https://santa.patates.club:8443/api/auth/callback", origin))
+        self.assertFalse(validator._callback_within_origin(
+            "https://santa.patates.club/api/auth/callback", "https://santa.patates.club/app"))
+
+    def test_manifest_schema_reference_resolves(self):
+        """Each manifest's $schema must resolve relative to the manifest file."""
+        for manifest_path in [REAL_MANIFEST, *(FIXTURES_VALID.glob("*.json"))]:
+            manifest = json.loads(manifest_path.read_text())
+            ref = manifest.get("$schema")
+            self.assertTrue(ref, f"{manifest_path} has no $schema reference")
+            resolved = (manifest_path.parent / ref).resolve()
+            self.assertTrue(
+                resolved.is_file(),
+                f"{manifest_path}: $schema {ref!r} does not resolve to an existing file ({resolved})",
+            )
 
     def test_cli_accepts_manifest_file(self):
         result = run_cli(str(REAL_MANIFEST))

@@ -177,10 +177,11 @@
           "enum": ["always", "never", "running"],
           "description": "Observed Arcane redeployPolicy values."
         },
-        "sync_interval_seconds": {
+        "sync_interval_minutes": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 86400
+          "maximum": 10080,
+          "description": "Minutes between automatic syncs. Arcane's syncInterval unit is MINUTES (verified against the live OpenAPI spec); never record it as seconds."
         },
         "auto_sync": {
           "type": "boolean"
@@ -422,15 +423,15 @@
             },
             "token_ttl": {
               "type": "string",
-              "maxLength": 32
+              "maxLength": 128
             },
             "token_max_ttl": {
               "type": "string",
-              "maxLength": 32
+              "maxLength": 128
             },
             "secret_id_ttl": {
               "type": "string",
-              "maxLength": 32
+              "maxLength": 128
             },
             "bound_audiences": {
               "type": "array",
@@ -452,8 +453,8 @@
             },
             "credential_location": {
               "type": "string",
-              "maxLength": 256,
-              "description": "WHERE bootstrap credentials live (a location, never a value)."
+              "maxLength": 1024,
+              "description": "Where bootstrap credentials live (a location and its contents in the abstract, never a value)."
             },
             "loader": {
               "type": "object",
@@ -471,7 +472,13 @@
                   "maxLength": 1024
                 },
                 "fail_closed": {
-                  "type": "boolean"
+                  "type": "boolean",
+                  "description": "Precise meaning: true = when the loader's bootstrap credentials are present, an invalid or incomplete credential pair or a missing required fetched value aborts the boot. It does NOT mean absence of credentials fails closed; record any credential-absent pass-through in pass_through and flag it as a gap where it weakens the tier."
+                },
+                "pass_through": {
+                  "type": "string",
+                  "maxLength": 1024,
+                  "description": "Exact behavior when the bootstrap credentials are absent (the documented pass-through path), and what backstop catches it."
                 }
               }
             }
@@ -740,7 +747,7 @@
         },
         "note": {
           "type": "string",
-          "maxLength": 512
+          "maxLength": 1024
         },
         "reference": {
           "$ref": "#/$defs/reference"

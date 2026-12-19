@@ -1,5 +1,5 @@
 {
-  "$schema": "../../schemas/app-manifest.schema.json",
+  "$schema": "../../../schemas/app-manifest.schema.json",
   "manifest_version": 1,
   "application": {
     "slug": "example",

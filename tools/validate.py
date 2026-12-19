@@ -38,6 +38,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_SCHEMA = REPO_ROOT / "schemas" / "app-manifest.schema.json"
@@ -257,6 +258,40 @@ OWNER_PATTERNS = {
 }
 
 
+_DEFAULT_PORTS = {"http": 80, "https": 443}
+
+
+def _url_components(url):
+    """(scheme, hostname, effective port, path) for an http(s) URL, or None."""
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return None
+    if parts.scheme not in _DEFAULT_PORTS or not parts.hostname:
+        return None
+    port = parts.port if parts.port is not None else _DEFAULT_PORTS[parts.scheme]
+    path = parts.path or "/"
+    return parts.scheme, parts.hostname.lower(), port, path
+
+
+def _callback_within_origin(callback, origin):
+    """Scheme, hostname and effective port must match exactly, then the
+    callback path must live inside the origin's path. Parsing (not string
+    prefix) so lookalike hosts like https://example.com.evil.test fail."""
+    callback_parts = _url_components(callback)
+    origin_parts = _url_components(origin)
+    if callback_parts is None or origin_parts is None:
+        return False
+    cb_scheme, cb_host, cb_port, cb_path = callback_parts
+    or_scheme, or_host, or_port, or_path = origin_parts
+    if (cb_scheme, cb_host, cb_port) != (or_scheme, or_host, or_port):
+        return False
+    origin_path = or_path.rstrip("/")
+    if not origin_path:
+        return True
+    return cb_path == origin_path or cb_path.startswith(origin_path + "/")
+
+
 def semantic_checks(manifest, errors):
     """App-factory rules the JSON Schema subset cannot express on its own."""
 
@@ -274,6 +309,15 @@ def semantic_checks(manifest, errors):
     application = manifest.get("application") or {}
     slug = application.get("slug")
     environments = manifest.get("environments") or {}
+
+    # Arcane's syncInterval unit is MINUTES (verified against the live
+    # OpenAPI spec). The seconds-named field is a units bug, not a typo.
+    arcane = ((application.get("platform") or {}).get("arcane")) or {}
+    if "sync_interval_seconds" in arcane:
+        errors.append(
+            ("$/application/platform/arcane/sync_interval_seconds",
+             "sync_interval_seconds is not a valid field: Arcane's syncInterval is minutes — use sync_interval_minutes")
+        )
 
     # 2. gap entries must explain themselves.
     for pointer, node in iter_nodes(manifest):
@@ -338,14 +382,17 @@ def semantic_checks(manifest, errors):
                      f"expected the per-consumer KV path {expected_source!r}, got {kv_source!r}")
                 )
 
-        # 7. OIDC callback must live under the tier origin.
+        # 7. OIDC callback must be on the tier origin itself: scheme, hostname
+        # and effective port compared by URL parsing (not string prefix), then
+        # the callback path boundary. Rejects lookalike hosts.
         deployment = env.get("deployment") or {}
         origin = deployment.get("origin")
         callback = deployment.get("callback_url")
-        if origin and callback and not callback.startswith(origin):
+        if origin and callback and not _callback_within_origin(callback, origin):
             errors.append(
                 (f"{env_pointer}/deployment/callback_url",
-                 f"callback {callback!r} is not under the tier origin {origin!r}")
+                 f"callback {callback!r} is not on the tier origin {origin!r} "
+                 "(scheme, host, port and path must match)")
             )
 
 
