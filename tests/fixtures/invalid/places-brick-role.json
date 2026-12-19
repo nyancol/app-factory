@@ -1,0 +1,35 @@
+{
+  "$schema": "../../../schemas/app-manifest.schema.json",
+  "manifest_version": 1,
+  "application": {
+    "slug": "places",
+    "name": "In my Belly",
+    "repository": "nyancol/1001-restaurants",
+    "owners": [{ "kind": "github", "id": "nyancol" }]
+  },
+  "environments": {
+    "prod": {
+      "status": "current",
+      "identity": {
+        "openbao": {
+          "status": "current",
+          "auth_type": "approle",
+          "role_name": "brick-prod",
+          "policy_name": "brick-prod-policy",
+          "note": "copied identity names from the brick manifest"
+        }
+      }
+    }
+  },
+  "verification": {
+    "date": "2026-12-20",
+    "sources": [
+      {
+        "kind": "doc",
+        "label": "copy-paste error fixture",
+        "location": "tests/fixtures/invalid/places-brick-role.json",
+        "detail": "a places manifest carrying brick's AppRole and policy names: the naming rule must require places-* across all three reference manifests"
+      }
+    ]
+  }
+}

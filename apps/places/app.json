@@ -1,0 +1,727 @@
+{
+  "$schema": "../../schemas/app-manifest.schema.json",
+  "manifest_version": 1,
+  "application": {
+    "slug": "places",
+    "name": "In my Belly",
+    "repository": "nyancol/1001-restaurants",
+    "description": "In my Belly (README title; verified 2026-12-20): a restaurant memory app — Fastify 5 + TypeScript API with a React 19 web UI served by the same process, SQLite via Drizzle + better-sqlite3, PocketID OIDC login and a server-side Google Places (New) proxy. Third application onboarded through app-factory. Aliases verified: the repository is 1001-restaurants, the package name is oyster-foundation, and the deployment/telemetry identity is places (container, compose project, OTEL service name, Arcane sync and project). Every derived name in this manifest follows the slug places.",
+    "owners": [
+      { "kind": "github", "id": "nyancol" }
+    ],
+    "platform": {
+      "arcane": {
+        "sync_name": "Places",
+        "sync_id": "1265c216-02a1-4bf7-b388-8deed271e87b",
+        "agent_id": "0",
+        "project_name": "Places",
+        "project_id": "36946de3-3260-43c4-aefe-d7809cfec4dd",
+        "project_directory": "Places",
+        "repository_url": "https://github.com/nyancol/1001-restaurants",
+        "branch": "main",
+        "compose_path": "compose.yaml",
+        "mode": "deploy",
+        "redeploy_policy": "running",
+        "sync_interval_minutes": 5,
+        "auto_sync": true,
+        "pull_image_after_sync": false,
+        "redeploy_after_sync": false,
+        "evidence": "Arcane v3.3.1 read 2026-12-19T23:39Z: GET /api/agents/0/gitops/syncs + GET /api/agents/0/projects/{id}/runtime; the live OpenAPI spec defines syncInterval in minutes (5 here); unlike santa and brick this sync records redeployPolicy running with pullImageAfterSync and redeployAfterSync false while the runtime shows the project built from source and healthy on the synced main HEAD"
+      }
+    }
+  },
+  "environments": {
+    "dev": {
+      "status": "gap",
+      "note": "the development environment does not boot today: with-places-dev tolerates the absent secret/places/dev/github-app (metadata list 2026-12-19T23:41Z) and exports empty FEEDBACK_GITHUB_* values, but the app config hard-requires all four unconditionally (src/config.ts, enforced by tests/config-feedback.test.ts; confirmed by executing the loader) — a with-places-dev launch fails at config load until the sub-secret is imported or the dev requirement is relaxed (owner decision, app-owned behavior); the OpenBao identity itself is provisioned and live-verified (see identity.openbao)",
+      "deployment": {
+        "status": "gap",
+        "channel": "local_host",
+        "origin": "http://localhost:3232",
+        "callback_url": "http://localhost:3232/api/auth/callback",
+        "health_check": {
+          "path": "/api/health",
+          "expected": "HTTP 200 with status ok and db ok",
+          "verified": false
+        },
+        "runbook": {
+          "repository": "nyancol/1001-restaurants",
+          "path": ".agents/skills/dev-env/SKILL.md"
+        },
+        "data_store": {
+          "kind": "sqlite",
+          "note": "host-run development instance; the database lives in the checkout (DATABASE_PATH=./data/app.db, the directory is gitignored; WAL mode with migrations applied at boot)"
+        },
+        "note": "started with the with-places-dev launcher plus mise run dev (backend on :3232 with the built UI, Vite dev server on :5173 with HMR proxying /api to the backend; UI work happens on :5173 while the OIDC origin stays the backend :3232, whose derived callback http://localhost:3232/api/auth/callback matches the dedicated places-dev Pocket-ID client); no .env.dev exists in worktrees by design; DEV_LOGIN=true is double-gated to non-production and mints sub dev:<name> sessions logged as warnings; the documented launch shape is verified in the repository but the tier itself is a gap — a with-places-dev launch currently fails at config load while the github-app sub-secret is absent (see the environment-level note and the dev secrets sources)"
+      },
+      "identity": {
+        "openbao": {
+          "status": "current",
+          "auth_type": "approle",
+          "role_name": "places-dev",
+          "policy_name": "places-dev-policy",
+          "role_definition": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/places/roles/places-dev.json"
+          },
+          "policy_definition": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/places/policies/places-dev-policy.hcl"
+          },
+          "provisioning": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/places/bootstrap.sh"
+          },
+          "provisioning_state": "provisioned",
+          "token_ttl": "1h (3600s live)",
+          "token_max_ttl": "24h (86400s live)",
+          "secret_id_ttl": "30d (2592000s, read from the live role configuration)",
+          "credential_location": "~/.config/openbao/places-dev/ (role_id + secret_id, 0600, outside every repository; the directory exists on this workstation)",
+          "loader": {
+            "location": "~/.local/bin/with-places-dev",
+            "behavior": "AppRole login with the on-disk credential pair, fetch secret/places/dev/* (app, pocketid/client_u2m, google, plus github-app tolerated absent with a warning), revoke the token immediately, then exec the command with the values in process memory; pins the structural dev identity (development node env, port 3232, host-run database, dev login on, insecure cookies)",
+            "fail_closed": true,
+            "pass_through": "no credential-absent pass-through: the launcher runs with set -euo pipefail, so missing credential files or a failed AppRole login abort the launch (same shape as brick's dev launcher, stronger than the prod entrypoint); the only tolerance is the absent github-app sub-secret, which warns and exports empty FEEDBACK_GITHUB_* values — that tolerance collides with the app config, which hard-requires all four FEEDBACK_GITHUB_* values unconditionally (see note)"
+          },
+          "note": "live role configuration read 2026-12-19T23:41Z (GET auth/approle/role/places-dev): secret_id_ttl 2592000 (30d), token_ttl 3600, token_max_ttl 86400 — matching the repository definition; the dev policy grants read on the whole shared tooling/ folder (the standard, like brick), but the launcher never fetches tooling — the stitch token is fetched on demand per the dev-env skill; gap: secret/places/dev/github-app does not exist in KV (metadata list) while loadConfig aborts any boot with empty FEEDBACK_GITHUB_* (src/config.ts, enforced by tests/config-feedback.test.ts) and the dev-env skill still describes github-app as 'config plumbing only — nothing reads it yet' (stale since the v0.4.0 feedback feature) — a with-places-dev launch fails at config load until the sub-secret is imported or the dev requirement is relaxed (owner decision, app-owned behavior)"
+        }
+      },
+      "secrets": {
+        "openbao": {
+          "status": "current",
+          "kv_mount": "secret",
+          "kv_prefix": "places/dev",
+          "sources": [
+            {
+              "name": "app",
+              "fields": ["app_origin", "session_secret"],
+              "status": "current",
+              "note": "verified live via metadata list (1 version; KV custom metadata app places, env dev, owner yann, source app); the field inventory comes from the import mapping, the launcher and the prod entrypoint"
+            },
+            {
+              "name": "pocketid/client_u2m",
+              "fields": ["issuer", "client_id", "client_secret"],
+              "status": "current",
+              "note": "verified live via metadata list (2 versions, rotated at least once; custom metadata present); expires_at may be mirrored by the Pocket-ID rotation procedure once the 30-day policy has run for this client (owner convention)"
+            },
+            {
+              "name": "google",
+              "fields": ["api_key"],
+              "status": "current",
+              "note": "verified live via metadata list (1 version; custom metadata present); a vault-mode boot without it fails closed — the Google proxy is a places capability"
+            },
+            {
+              "name": "github-app",
+              "fields": ["app_id", "private_key", "installation_id", "repo"],
+              "status": "gap",
+              "note": "the sub-secret is absent under places/dev (metadata list 2026-12-19T23:41Z) although the import mapping and the preprod/prod paths carry it; the launcher warns and exports empty FEEDBACK_GITHUB_* values and the app then fails boot (the four values are hard-required unconditionally), so dev stays unbootable until this sub-secret is imported or the dev requirement is relaxed (owner decision); field names from the import mapping and the entrypoint, no values invented here"
+            }
+          ],
+          "import_tooling": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/places/import-secrets.sh"
+          }
+        }
+      },
+      "identity_providers": {
+        "pocketid": {
+          "status": "current",
+          "provider": "pocketid.patates.club",
+          "clients": [
+            {
+              "name": "places-dev",
+              "consumer": "client_u2m",
+              "callbacks": ["http://localhost:3232/api/auth/callback"],
+              "kv_source": "places/dev/pocketid/client_u2m",
+              "status": "current",
+              "note": "verified live: client name and callback URLs (metadata only); unlike santa and brick, places has a dedicated dev client and it is the only one carrying a localhost:3232 callback — matching the launcher-derived dev callback; the KV-to-client mapping rests on the per-consumer convention because the client_id stored in KV was never read; the client holds one pre-policy secret with no expiry and one policy-compliant 30-day secret expiring 2027-01-10 (see operations.rotation)"
+            }
+          ],
+          "note": "the dev tier differs from the first two apps: a dedicated dev client exists instead of the gap santa and brick record"
+        }
+      },
+      "observability": {
+        "status": "gap",
+        "stack": "LGTM (grafana/otel-lgtm)",
+        "otlp_endpoint": "unset",
+        "note": "dev deliberately stays dark by default (the launcher sets no OTLP endpoint; endpoint presence, not NODE_ENV, is the export switch) although the LGTM stack describes host-run dev instances as canonical exporters (loopback 127.0.0.1:4318, documented in .env.sample) — divergence flagged for an owner decision; if enabled, the resource attributes would be service.name places and deployment.environment from DEPLOYMENT_ENVIRONMENT or NODE_ENV (development)"
+      }
+    },
+    "preprod": {
+      "status": "current",
+      "deployment": {
+        "status": "current",
+        "channel": "github_actions_slot",
+        "origin": "https://places-staging.patates.club",
+        "callback_url": "https://places-staging.patates.club/api/auth/callback",
+        "health_check": {
+          "path": "/api/health",
+          "expected": "HTTP 200 with status ok and db ok per preprod-verify.sh (which also checks container uptime, running version, the OIDC login redirect, fixture place count and clean boot logs)",
+          "verified": false
+        },
+        "compose_files": [
+          {
+            "repository": "nyancol/1001-restaurants",
+            "path": "compose.yaml",
+            "note": "base file, shared with prod"
+          },
+          {
+            "repository": "nyancol/1001-restaurants",
+            "path": "compose.preprod.yaml",
+            "note": "preprod overlay: own container places-staging, host port 5174 to container 5173, own named volume places-preprod-data, production-like node env with file-based secrets from the CI-assembled .env.preprod"
+          }
+        ],
+        "workflow": {
+          "repository": "nyancol/1001-restaurants",
+          "path": ".github/workflows/preprod-preview.yml"
+        },
+        "runbook": {
+          "repository": "nyancol/1001-restaurants",
+          "path": ".agents/skills/ops-preview/SKILL.md"
+        },
+        "reverse_proxy": {
+          "definition": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "ReverseProxy/Caddyfile"
+          },
+          "site": ":8092",
+          "upstream": "places-staging:5173",
+          "verified": true
+        },
+        "networks": ["caddy_public", "telemetry", "openbao_default"],
+        "data_store": {
+          "kind": "sqlite",
+          "container_path": "/data/app.db",
+          "volume": "places-preprod-data",
+          "note": "named volume owned by the places-preprod compose project; fresh database on slot claim, rebuild keeps the database on synchronize; never a restore source or target for prod"
+        },
+        "note": "single preview slot on the homelab host, label-gated (preview label on a PR to main), same-repo branches only, forks refused outright (staging secrets are fetched on the homelab host); the slot is evicted by the next preview and torn down on PR close or label removal; health checks run via docker compose exec because the runner is containerized; the slot was down at verification time (HTTPS 502, expected — it exists only while a preview is requested); the overlay pins the preprod environment identity (DEPLOYMENT_ENVIRONMENT preprod, OTEL_SERVICE_NAME places, service port 5173 with host publish 5174 per the hermes port map); the merged networks include telemetry and openbao because network maps merge by key in compose (verified by rendering the compose config read-only), even though the overlay exports nothing and injects its secrets as env-file values"
+      },
+      "identity": {
+        "openbao": {
+          "status": "current",
+          "auth_type": "github_oidc",
+          "role_name": "places-preprod",
+          "policy_name": "places-preprod-policy",
+          "role_definition": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/places/jwt-roles/places-preprod.json"
+          },
+          "policy_definition": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/places/policies/places-preprod-policy.hcl"
+          },
+          "provisioning": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/places/bootstrap.sh"
+          },
+          "provisioning_state": "unknown",
+          "token_ttl": "15m (repository definition)",
+          "token_max_ttl": "30m (repository definition)",
+          "bound_audiences": ["openbao"],
+          "bound_claims": {
+            "repository": "nyancol/1001-restaurants",
+            "environment": "preprod",
+            "job_workflow_ref": "nyancol/1001-restaurants/.github/workflows/preprod-preview.yml@*"
+          },
+          "credential_location": "none stored: the workflow mints a short-lived GitHub OIDC JWT (job-level id-token write plus the preprod GitHub environment, audience openbao) and exchanges it at the OpenBao auth/github mount; there is no legacy repo-secret fallback (unlike brick, the PREPROD_ENV secret was removed outright)",
+          "loader": {
+            "definition": {
+              "repository": "nyancol/1001-restaurants",
+              "path": ".agents/skills/ops-preview/scripts/preprod-secrets.sh"
+            },
+            "behavior": "exchange the Actions JWT for a short-lived OpenBao token (role places-preprod), read secret/places/preprod/*, assemble .env.preprod (0600) on the runner with values base64-encoded so the multi-line GitHub App PEM survives intact; the structural non-secret block is versioned in the script (preprod port map, production-like node env, preprod environment identity); the script fails loudly when any of the five values it checks (public origin, session secret, the OIDC triple, the Google key) is missing, before the deploy step runs",
+            "fail_closed": true,
+            "pass_through": "without a JWT (and without an explicit BAO_TOKEN) the fetch step aborts before any deploy step runs; a local run without OIDC requires an explicit BAO_TOKEN, which the script never revokes because it is not the script's own"
+          },
+          "note": "no stored long-lived credential by design; role facts (name, bound claims, TTLs) are repository-verified only: a live auth/github role list and a single live role GET both returned 403 to the operator identity on 2026-12-19 and were not bypassed — live role configuration remains unverified; nuance: the fetcher's fail-fast list does not include the four FEEDBACK_GITHUB_* values, so a missing github-app sub-secret would only abort at container boot via the app's own config check (the preprod KV path does exist today, see secrets)"
+        }
+      },
+      "secrets": {
+        "openbao": {
+          "status": "current",
+          "kv_mount": "secret",
+          "kv_prefix": "places/preprod",
+          "sources": [
+            {
+              "name": "app",
+              "fields": ["app_origin", "session_secret"],
+              "status": "current",
+              "note": "verified live via metadata list (1 version; custom metadata present)"
+            },
+            {
+              "name": "pocketid/client_u2m",
+              "fields": ["issuer", "client_id", "client_secret"],
+              "status": "current",
+              "note": "verified live via metadata list (2 versions); expires_at may be mirrored by the rotation procedure (owner convention, not read)"
+            },
+            {
+              "name": "google",
+              "fields": ["api_key"],
+              "status": "current",
+              "note": "verified live via metadata list (1 version)"
+            },
+            {
+              "name": "github-app",
+              "fields": ["app_id", "private_key", "installation_id", "repo"],
+              "status": "current",
+              "note": "verified live via metadata list (3 versions); drift: this path carries empty KV custom metadata although the import script writes app/env/source/owner metadata on every path it imports"
+            }
+          ],
+          "import_tooling": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/places/import-secrets.sh"
+          }
+        }
+      },
+      "identity_providers": {
+        "pocketid": {
+          "status": "gap",
+          "provider": "pocketid.patates.club",
+          "clients": [
+            {
+              "name": "places-preprod",
+              "consumer": "client_u2m",
+              "callbacks": ["https://places-staging.patates.club/api/auth/callback"],
+              "kv_source": "places/preprod/pocketid/client_u2m",
+              "status": "gap",
+              "note": "candidate A for the preprod KV path: a dedicated per-env client created 2026-12-11T23:11Z (the standard one-client-per-environment pattern) whose only callback is the staging origin; the KV-to-client mapping rests on the per-consumer convention because the client_id stored in KV was never read, and a second client also carries the staging callback — the backing client for this KV path is unverified (owner to confirm)"
+            },
+            {
+              "name": "places [Test]",
+              "consumer": "client_u2m",
+              "callbacks": [
+                "https://places-staging.patates.club/api/auth/callback",
+                "http://lol-nas.local:3232/api/auth/callback"
+              ],
+              "kv_source": "places/preprod/pocketid/client_u2m",
+              "status": "gap",
+              "note": "candidate B for the same KV path: created 2026-12-11T22:20Z during the shared-client split (the santa/brick naming pattern) and still carrying a host-run LAN callback on port 3232; both candidates hold one pre-policy secret with no expiry and one policy-compliant 30-day secret expiring 2027-01-10; the [Test] display name is the owner's naming for the preprod tier — the canonical environment name stays preprod"
+            }
+          ],
+          "note": "two Pocket-ID clients carry the staging callback and only one KV sub-secret exists under places/preprod/pocketid/ — recorded as two candidates with an unverified mapping rather than guessing which one the deployment consumes"
+        }
+      },
+      "observability": {
+        "status": "gap",
+        "stack": "LGTM (grafana/otel-lgtm)",
+        "otlp_endpoint": "unset",
+        "network": "telemetry",
+        "service_name": "places",
+        "note": "dark by configuration: the CI-assembled env file pins the preprod environment identity (deployment.environment would read preprod) and the merged compose attaches the telemetry network, but neither the structural block nor the overlay sets an OTEL endpoint, and a 7-day Prometheus lookback shows no places sample outside production — unverified-by-design divergence flagged for an owner decision, same shape as the first two apps"
+      }
+    },
+    "prod": {
+      "status": "current",
+      "deployment": {
+        "status": "current",
+        "channel": "arcane_gitops",
+        "origin": "https://places.patates.club",
+        "callback_url": "https://places.patates.club/api/auth/callback",
+        "health_check": {
+          "path": "/api/health",
+          "expected": "HTTP 200 with status ok and db ok",
+          "verified": true
+        },
+        "compose_files": [
+          {
+            "repository": "nyancol/1001-restaurants",
+            "path": "compose.yaml",
+            "note": "the file the Arcane sync deploys (composePath compose.yaml); references no secret-bearing values and uses interpolation with defaults so a missing env file cannot fail compose config"
+          }
+        ],
+        "entrypoint": {
+          "repository": "nyancol/1001-restaurants",
+          "path": "docker/prod-entrypoint.mjs"
+        },
+        "reverse_proxy": {
+          "definition": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "ReverseProxy/Caddyfile"
+          },
+          "site": ":8093",
+          "upstream": "places:5173",
+          "verified": true
+        },
+        "networks": ["caddy_public", "telemetry", "openbao_default"],
+        "data_store": {
+          "kind": "sqlite",
+          "container_path": "/data/app.db",
+          "volume": "places-data",
+          "note": "named volume of the compose project places (docker volume places_places-data, observed in the Arcane service config and mounted read-only into zerobyte as /places-data); SQLite in WAL mode with migrations applied at container start (schema in src/db); the app.db plus -wal/-shm files are backed up as one crash-consistent set (see operations.backup)"
+        },
+        "runtime": {
+          "observed_status": "running",
+          "observed_health": "healthy",
+          "sync_commit": "8aecd29a981eac585df8060af9a56c24fc3e2fcb",
+          "evidence": "Arcane GET /api/agents/0/projects/{id}/runtime 2026-12-19T23:40Z; the synced commit equals the repository main HEAD (8aecd29, merge of PR #77) and the container healthcheck reports healthy"
+        },
+        "note": "prod is built from source at deploy time (project-scoped image places:latest) and publishes no host port; the service port is pinned to 5173 in the Arcane environment to match the Caddy target; the Arcane environment holds the OpenBao bootstrap pair plus structural values only — unlike brick, no legacy secret-bearing rollback values remain, and no secret value is copied into this manifest; the M2M API resource is pinned in the Arcane environment as the live origin https://places.patates.club (the .env.sample example value under a different domain is not the live value)"
+      },
+      "identity": {
+        "openbao": {
+          "status": "current",
+          "auth_type": "approle",
+          "role_name": "places-prod",
+          "policy_name": "places-prod-policy",
+          "role_definition": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/places/roles/places-prod.json"
+          },
+          "policy_definition": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/places/policies/places-prod-policy.hcl"
+          },
+          "provisioning": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/places/bootstrap.sh"
+          },
+          "provisioning_state": "provisioned",
+          "token_ttl": "1h (3600s live)",
+          "token_max_ttl": "24h (86400s live)",
+          "secret_id_ttl": "30d (2592000s, read from the live role configuration)",
+          "credential_location": "the Arcane Places project environment holds the OpenBao bootstrap pair (role id plus secret id of places-prod) — verified by reading the runtime environment structure — plus structural values only; every other value is fetched at boot by the entrypoint and no secret value is copied into this manifest",
+          "loader": {
+            "definition": {
+              "repository": "nyancol/1001-restaurants",
+              "path": "docker/prod-entrypoint.mjs"
+            },
+            "behavior": "with a full bootstrap pair present: AppRole login, fetch secret/places/prod/* (app, pocketid/client_u2m, google, github-app), revoke the token, exec the app with values in process memory and the bootstrap secret id deleted from the child environment; an invalid pair (login failure) or only half a pair aborts the boot with exit 1, and any of the ten mapped values (public origin, session secret, the OIDC triple, the Google key, the four feedback GitHub App values) left empty aborts the boot with exit 1 — the optional-sub list is empty, so every mapped sub-secret is required in prod (fail closed)",
+            "pass_through": "without any bootstrap pair the entrypoint passes through to the wrapped command with an info log — the documented preprod/dev path; in prod this does not fail closed on absence: the backstop is the app's own production config check (session secret required in production, the four feedback values required unconditionally, OIDC triple required at boot in vault mode), which aborts with exit 1, but the entrypoint itself does not — pass-through at the entrypoint level is recorded as a gap, as for santa",
+            "fail_closed": true
+          },
+          "note": "live role configuration read 2026-12-19T23:41Z (GET auth/approle/role/places-prod): secret_id_ttl 2592000 (30d), token_ttl 3600, token_max_ttl 86400 — matching the repository definition; the pair-absent pass-through is a gap (see loader.pass_through)"
+        }
+      },
+      "secrets": {
+        "openbao": {
+          "status": "current",
+          "kv_mount": "secret",
+          "kv_prefix": "places/prod",
+          "sources": [
+            {
+              "name": "app",
+              "fields": ["app_origin", "session_secret"],
+              "status": "current",
+              "note": "verified live via metadata list (1 version; KV custom metadata app places, env prod, owner yann, source app)"
+            },
+            {
+              "name": "pocketid/client_u2m",
+              "fields": ["issuer", "client_id", "client_secret"],
+              "status": "current",
+              "note": "verified live via metadata list (2 versions, rotated at least once); expires_at may be mirrored by the rotation procedure (owner convention, not read)"
+            },
+            {
+              "name": "google",
+              "fields": ["api_key"],
+              "status": "current",
+              "note": "verified live via metadata list (1 version; custom metadata present)"
+            },
+            {
+              "name": "github-app",
+              "fields": ["app_id", "private_key", "installation_id", "repo"],
+              "status": "current",
+              "note": "verified live via metadata list (5 versions, reflecting private-key updates); consumed by the feedback feature since v0.4.0 and hard-required at boot; drift: this path carries empty KV custom metadata although the import script writes metadata on every path it imports"
+            }
+          ],
+          "import_tooling": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/places/import-secrets.sh"
+          }
+        }
+      },
+      "identity_providers": {
+        "pocketid": {
+          "status": "current",
+          "provider": "pocketid.patates.club",
+          "clients": [
+            {
+              "name": "places",
+              "consumer": "client_u2m",
+              "callbacks": [
+                "https://places.patates.club/api/auth/callback",
+                "https://places-staging.patates.club/api/auth/callback",
+                "http://lol-nas.local:3232/api/auth/callback"
+              ],
+              "kv_source": "places/prod/pocketid/client_u2m",
+              "status": "current",
+              "note": "verified live: client name and callback URLs (metadata only, read 2026-12-19T23:42Z); the KV-to-client mapping rests on the per-consumer convention because the client_id stored in KV was never read; places is the only client carrying the prod callback; shared-callback pattern — the prod client still lists the staging callback plus a host-run LAN callback although dedicated preprod and dev clients exist; trimming is a rotation-time cleanup (owner decision); group-restricted (amis, famille, admins)"
+            }
+          ],
+          "note": "the ops-data sweep procedure documents an M2M ops client (a confidential client with client access for the read and refresh places scopes, identified by an env-provided client id against the Places API resource) but no dedicated places M2M client was identified in the metadata-only read of all clients — owner to confirm whether one exists under another name or whether the documented sweeps are aspirational"
+        }
+      },
+      "observability": {
+        "status": "current",
+        "stack": "LGTM (grafana/otel-lgtm)",
+        "definition": {
+          "repository": "nyancol/selfhosted-deployments",
+          "path": "Lgtm/compose.yaml",
+          "ref": "origin/main",
+          "note": "one shared LGTM instance for the whole host; the container lives on the shared telemetry network; the declarative Brick dashboard was removed from Lgtm/ at owner request on 2026-12-20 (PR #8 in the deployments repository) and no dashboard provisioning exists for any app today — no Places dashboard exists either, and none is invented here"
+        },
+        "otlp_endpoint": "http://lgtm:4318",
+        "network": "telemetry",
+        "service_name": "places",
+        "resource_attributes": {
+          "deployment.environment": "production"
+        },
+        "service_version_source": "package.json version (resolved automatically in src/observability; the Arcane environment pins OTEL_SERVICE_VERSION empty so the package version 0.4.0 flows through, explicit value wins)",
+        "note": "verified: the Arcane runtime environment sets the OTLP endpoint, the service name and the production environment attribute, and the export is live — a Prometheus range query through the Grafana datasource proxy on 2026-12-19T23:43Z returned service_name places, deployment_environment production, service_version 0.4.0 with a fresh http_server_request_duration_seconds_count sample seconds old at check; note the exact attribute key is deployment.environment (the older semantic-convention name), NOT the deployment.environment.name key brick uses — the two apps genuinely differ and dashboards or alerts must not be copied between them; activation is fail-open by design (exporter errors never fail requests, shutdown flush capped) and /api/health spans are excluded from trace export; no places sample outside production exists in the last 7 days"
+      }
+    }
+  },
+  "operations": {
+    "build": {
+      "status": "current",
+      "evidence": [
+        {
+          "repository": "nyancol/1001-restaurants",
+          "path": ".github/workflows/ci.yml"
+        },
+        {
+          "repository": "nyancol/1001-restaurants",
+          "path": ".github/workflows/sast.yml"
+        }
+      ],
+      "detail": [
+        {
+          "name": "ci.yml",
+          "status": "current",
+          "reference": {
+            "repository": "nyancol/1001-restaurants",
+            "path": ".github/workflows/ci.yml"
+          },
+          "note": "merge gate on the self-hosted runner: typecheck, lint, format check, tests with coverage thresholds, production build (server plus web), npm audit at high or worse, betterleaks secret scan, Dockerfile build without push"
+        },
+        {
+          "name": "sast.yml",
+          "status": "current",
+          "reference": {
+            "repository": "nyancol/1001-restaurants",
+            "path": ".github/workflows/sast.yml"
+          },
+          "note": "semgrep SAST on main and pull requests"
+        },
+        {
+          "name": "pinned actions",
+          "status": "current",
+          "note": "third-party actions are pinned by commit SHA across the workflows"
+        },
+        {
+          "name": "dependabot",
+          "status": "current",
+          "reference": {
+            "repository": "nyancol/1001-restaurants",
+            "path": ".github/dependabot.yml"
+          },
+          "note": "npm and github-actions ecosystems, monthly schedule with a 7-day cooldown"
+        }
+      ]
+    },
+    "release": {
+      "status": "current",
+      "evidence": [
+        {
+          "repository": "nyancol/1001-restaurants",
+          "path": ".github/workflows/release.yml"
+        }
+      ],
+      "detail": [
+        {
+          "name": "tag-driven release",
+          "status": "current",
+          "reference": {
+            "repository": "nyancol/1001-restaurants",
+            "path": ".github/workflows/release.yml"
+          },
+          "note": "a v* tag push verifies the package version and a CHANGELOG entry, builds (server, web and docker), attaches an SBOM and publishes the GitHub Release; the workflow performs no deploys — production follows main separately"
+        },
+        {
+          "name": "release process",
+          "status": "current",
+          "reference": {
+            "repository": "nyancol/1001-restaurants",
+            "path": "README.md"
+          },
+          "note": "npm version makes the bump plus changelog entry, the human pushes the tag; releases are cut when it matters, not on every merge; latest release v0.4.0 (2026-12-12, feedback feature plus multi-line vault value fix)"
+        },
+        {
+          "name": "immutable artifact promotion",
+          "status": "planned",
+          "note": "prod promotion is currently by source (main merge, Arcane rebuilds at deploy into a project-scoped image); publishing a registry image and pinning its digest would make artifacts immutable — owner decision"
+        }
+      ]
+    },
+    "backup": {
+      "status": "current",
+      "note": "Places is the positive backup case: an enabled zerobyte schedule snapshots the prod SQLite volume nightly to a Pi-side rest repository, and the newest snapshot was verified fresh on the verification date — unlike santa and brick, whose coverage is absent; the nuance lives in the detail items (failure streak, unverified restore)",
+      "evidence": [
+        {
+          "repository": "nyancol/1001-restaurants",
+          "path": ".agents/skills/ops-data/SKILL.md",
+          "note": "the freshness rule (newest snapshot under 26 hours, must contain the database plus WAL files) and the restore runbook; the skill also documents the sweep procedure whose M2M client could not be identified (see prod identity providers)"
+        },
+        {
+          "repository": "nyancol/selfhosted-deployments",
+          "path": "Backups/compose.yaml",
+          "note": "the zerobyte deployment on origin/main: the places_places-data volume is mounted read-only at /places-data (zerobyte never writes prod data)"
+        },
+        {
+          "repository": "nyancol/selfhosted-deployments",
+          "path": "Backups/PROVISIONING.md",
+          "note": "why provisioning.json is LGTM-only and why the live Places values must never be guessed (the REST path is places, not places-data)"
+        }
+      ],
+      "detail": [
+        {
+          "name": "zerobyte coverage",
+          "status": "current",
+          "note": "exact inventory from a fresh consistent read-only database copy on 2026-12-19T23:43Z: repository places-in-pi (rest backend at http://192.168.1.121:8000, path places, status healthy, UI-managed), volume Places (directory backend at /places-data, UI-managed) and schedule places-backup-to-pi (schedule id 5, enabled, cron 15 03 * * * Europe/Paris, include paths /app.db, /app.db-shm, /app.db-wal — the exact crash-consistent SQLite set — retention keep last 10, up to 2 retries 15 minutes apart); the live values differ from hermes.yaml on three points (REST path places vs the documented places-data, retention keepLast 10 vs the documented 7 daily plus 4 weekly, 03:15 vs the documented ~04:00) — documentation drift for the owning repository"
+        },
+        {
+          "name": "latest snapshot evidence",
+          "status": "current",
+          "note": "the most recent run (2026-12-19T02:15Z) succeeded: restic snapshot c87d8f62 processed exactly 3 files (the include set) and the post-backup forget applied keep last 10; at check time (2026-12-19T23:43Z) the newest snapshot was about 21.5 hours old — inside the 26-hour freshness rule; the next run is scheduled 2026-12-20T02:15Z"
+        },
+        {
+          "name": "schedule reliability",
+          "status": "gap",
+          "note": "the recent history is not a green streak: wrong repository password failures on 2026-12-06 through 2026-12-12 (three attempts nightly), a recovery with a good snapshot on 2026-12-13, then generic command failures on 2026-12-14 through 2026-12-18 before the 2026-12-19 success — five of the previous six nights failed; the schedule is enabled and its last status is success, but the recurring failure modes deserve an owner look at the zerobyte agent logs"
+        },
+        {
+          "name": "restore runbook",
+          "status": "planned",
+          "note": "the stop, restore-into-volume, start, integrity-check sequence with a rehearsal-first policy (restore to an empty temp volume and a scratch container before trusting a new repo, yearly after) is documented in the ops-data skill and mirrors hermes.yaml, but no verified restore against a real places snapshot was found — schedule coverage is proven, restore is not yet"
+        },
+        {
+          "name": "management model",
+          "status": "current",
+          "note": "the Places volume, repository and schedule are UI/API-managed: zerobyte v0.46.0 provisioning files support repositories and volumes only (jobs, schedules and retention are not file-supported), the provisioning file intentionally lists LGTM only, and the existing UI-created resources have no provisioning_id so listing them would insert duplicates — LGTM is declarative while Places remains UI-managed until upstream supports adoption"
+        },
+        {
+          "name": "preprod and dev data",
+          "status": "gap",
+          "note": "not backed up (disposable by design): the places-preprod-data volume is not mounted into zerobyte (excluded per hermes.yaml) and the dev database lives in the checkout; neither may ever be a restore source or target for prod"
+        }
+      ]
+    },
+    "rotation": {
+      "status": "current",
+      "evidence": [
+        {
+          "repository": "nyancol/selfhosted-deployments",
+          "path": ".agents/skills/potatoid-operator/SKILL.md"
+        }
+      ],
+      "detail": [
+        {
+          "name": "OpenBao AppRole SecretID, 30-day TTL",
+          "status": "current",
+          "note": "live role configuration for both places-dev and places-prod read on 2026-12-19T23:41Z shows secret_id_ttl 2592000 (30 days), token_ttl 3600 and token_max_ttl 86400, matching the repository definitions; SecretID rotation is value-based (OpenBao 2.7 removed accessor endpoints) and belongs to the OpenBao operator bot"
+        },
+        {
+          "name": "Pocket-ID client secrets, 30-day expiry",
+          "status": "current",
+          "note": "owner policy since 2026-12-08: every generated client secret expires 30 days after creation; rotation is zero-downtime with overlapping active secrets and the expiry is mirrored into KV as the expires_at field; live metadata read on 2026-12-19T23:42Z shows each of the four places clients holding exactly one policy-compliant 30-day secret expiring 2027-01-10 (about 21 days remaining)"
+        },
+        {
+          "name": "pre-policy secrets without expiry",
+          "status": "gap",
+          "note": "all four places clients (places, places [Test], places-dev, places-preprod) hold one active secret with no expiry alongside the policy-compliant one; they predate or accompany the 30-day policy and should be pruned after the next overlap rotation"
+        }
+      ]
+    },
+    "drift": {
+      "status": "gap",
+      "note": "partially covered: application compose drift is handled by Arcane; OpenBao desired-state drift is not detected automatically",
+      "detail": [
+        {
+          "name": "compose-file drift",
+          "status": "current",
+          "note": "Arcane autoSync pulls the canonical compose every 5 minutes (syncInterval is minutes) and the runtime exposes the synced commit, which this manifest records under prod.deployment.runtime; the observed redeploy policy is running with pull and redeploy after sync disabled, yet the runtime runs the synced main HEAD built from source — the effective redeploy behavior deserves a re-read on the next verification pass"
+        },
+        {
+          "name": "OpenBao desired-state drift",
+          "status": "gap",
+          "note": "policy, role and JWT-role files sync to the OpenBao project directory, but applying them runs the per-app bootstrap script by hand and nothing compares live OpenBao state against the repository; one concrete instance recorded here: the github-app KV paths carry empty custom metadata while the import script writes metadata on every path it imports"
+        }
+      ]
+    },
+    "audit": {
+      "status": "gap",
+      "note": "no verified audit trail for OpenBao access or identity-provisioning events was found during this pass; audit devices, if any, were not inspected (operator identity lacks sys access, 403 left untouched)"
+    },
+    "offboarding": {
+      "status": "gap",
+      "note": "no documented offboarding procedure exists (revoking AppRoles and JWT roles, removing KV sub-secrets, removing Pocket-ID clients, deleting the Arcane project and sync); to be designed in app-factory and applied through the owning repositories"
+    }
+  },
+  "verification": {
+    "date": "2026-12-20",
+    "sources": [
+      {
+        "kind": "repo",
+        "label": "application repository",
+        "location": "nyancol/1001-restaurants",
+        "ref": "8aecd29a981eac585df8060af9a56c24fc3e2fcb",
+        "detail": "main HEAD at verification (clean checkout, equal to origin/main and to the Arcane synced commit): compose files, Dockerfile, prod entrypoint, dev launcher skill, workflows, ops skills, .env.sample, telemetry module, feedback module"
+      },
+      {
+        "kind": "repo",
+        "label": "deployment desired state",
+        "location": "nyancol/selfhosted-deployments",
+        "ref": "462863c (origin/main)",
+        "detail": "read from origin/main (the local checkout was 18 commits behind, so every file was taken from the remote ref): OpenBao/openbao/apps/places (policies, AppRoles, JWT role, import mapping, bootstrap), ReverseProxy/Caddyfile, Backups (compose, provisioning.json, PROVISIONING.md), Lgtm (head 462863c, the Brick-dashboard removal)"
+      },
+      {
+        "kind": "api",
+        "label": "Arcane GitOps syncs and project runtime",
+        "location": "arcane.patates.club",
+        "detail": "read-only with fresh AppRole credentials: GET /api/agents/0/gitops/syncs, GET /api/agents/0/projects/{id}/runtime, GET /api/version (v3.3.1) at 2026-12-19T23:39Z; no sync, redeploy or mutation"
+      },
+      {
+        "kind": "api",
+        "label": "OpenBao metadata and role configuration",
+        "location": "http://127.0.0.1:8200",
+        "detail": "KV metadata list for places/{dev,preprod,prod} (paths, version counts and custom metadata only), live AppRole role configuration for places-dev and places-prod (TTLs), AppRole role list; no KV data values were read and the 403 on the auth/github role list and role GET was left untouched"
+      },
+      {
+        "kind": "api",
+        "label": "Pocket-ID client metadata only",
+        "location": "https://pocketid.patates.club",
+        "detail": "GET /api/admin/clients plus per-client detail and secret lists filtered to names, callbacks, group restriction and expiry metadata (isActive, createdAt, expiresAt) — no client secret value or prefix was read, copied or printed, and nothing was rotated (fresh read 2026-12-19T23:42Z); the admin API detail view does not expose client ids, so no client id was recorded anywhere"
+      },
+      {
+        "kind": "live_config",
+        "label": "zerobyte backup inventory",
+        "location": "/var/lib/zerobyte/data/zerobyte.db (fresh consistent read-only copy via docker cp, opened read-only)",
+        "detail": "repositories, volumes, schedules (including include paths, retention, retries) and the full task history for the places schedule inspected read-only at 2026-12-19T23:43Z; no API key needed"
+      },
+      {
+        "kind": "endpoint",
+        "label": "prod health",
+        "location": "https://places.patates.club/api/health",
+        "detail": "HTTP 200 with status ok, db ok and a current timestamp (verified 2026-12-19T23:43Z); the preprod origin returned 502 at the same moment (slot down, expected without a requested preview)"
+      },
+      {
+        "kind": "endpoint",
+        "label": "prod telemetry export (Prometheus via the Grafana datasource proxy)",
+        "location": "LGTM Grafana, read-only range query with a Viewer service-account token",
+        "detail": "service_name places with deployment_environment production and service_version 0.4.0; latest http_server_request_duration_seconds_count sample seconds old at check (2026-12-19T23:43Z); a 7-day lookback shows production as the only environment with places samples; no Grafana dashboard lookup was performed and none is claimed"
+      },
+      {
+        "kind": "live_config",
+        "label": "Arcane runtime environment structure",
+        "location": "arcane.patates.club",
+        "detail": "the prod service environment carries structural values (node env, port, cookie and proxy flags, the M2M resource, the telemetry triple, the KV mount and prefix) plus the OpenBao bootstrap pair and an empty explicit redirect override — no legacy secret-bearing values; values were read only to establish structure, and no secret value was copied into this manifest"
+      },
+      {
+        "kind": "doc",
+        "label": "owner practices",
+        "location": "nyancol/selfhosted-deployments/.agents/skills/potatoid-operator/SKILL.md",
+        "detail": "30-day secret expiry (2026-12-08), zero-downtime overlap rotation, per-consumer KV convention, standard app onboarding (2026-12-11), shared-client split pattern (learned from brick, 2026-12-12); treated as owner policy, not universal fact"
+      }
+    ]
+  }
+}

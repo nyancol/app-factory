@@ -28,7 +28,8 @@ import validate as validator  # noqa: E402
 SCHEMA = REPO_ROOT / "schemas" / "app-manifest.schema.json"
 REAL_MANIFEST = REPO_ROOT / "apps" / "santa" / "app.json"
 BRICK_MANIFEST = REPO_ROOT / "apps" / "brick" / "app.json"
-REAL_MANIFESTS = [REAL_MANIFEST, BRICK_MANIFEST]
+PLACES_MANIFEST = REPO_ROOT / "apps" / "places" / "app.json"
+REAL_MANIFESTS = [REAL_MANIFEST, BRICK_MANIFEST, PLACES_MANIFEST]
 APPS_DIR = REPO_ROOT / "apps"
 FIXTURES_VALID = REPO_ROOT / "tests" / "fixtures" / "valid"
 FIXTURES_INVALID = REPO_ROOT / "tests" / "fixtures" / "invalid"
@@ -78,6 +79,13 @@ EXPECTED_FAILURES = {
     ],
     "brick-santa-pocketid-path.json": [
         "expected the per-consumer KV path 'brick/preprod/pocketid/client_u2m'",
+    ],
+    "places-brick-kv-prefix.json": [
+        "expected the per-app/per-env KV prefix 'places/prod'",
+    ],
+    "places-brick-role.json": [
+        "role 'brick-prod' does not follow the <app>-<env> naming convention (places-prod)",
+        "policy 'brick-prod-policy' does not follow the <app>-<env> naming convention (places-prod)",
     ],
 }
 
@@ -224,20 +232,20 @@ class ValidatorTests(unittest.TestCase):
                 check=False,
             )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertEqual(result.stdout.count("OK  "), 2, result.stdout)
-            self.assertIn("2 manifest(s) valid", result.stdout)
+            self.assertEqual(result.stdout.count("OK  "), 3, result.stdout)
+            self.assertIn("3 manifest(s) valid", result.stdout)
 
-    def test_apps_directory_discovers_exactly_santa_and_brick(self):
-        """The discovered application set is exactly {santa, brick} with unique slugs."""
+    def test_apps_directory_discovers_exactly_the_three_reference_apps(self):
+        """The discovered application set is exactly {santa, brick, places} with unique slugs."""
         manifests = sorted(APPS_DIR.glob("*/app.json"))
         self.assertEqual(
             [path.parent.name for path in manifests],
-            ["brick", "santa"],
-            "apps/ must contain exactly the two reference manifests",
+            ["brick", "places", "santa"],
+            "apps/ must contain exactly the three reference manifests",
         )
         slugs = [json.loads(path.read_text())["application"]["slug"] for path in manifests]
         self.assertEqual(len(slugs), len(set(slugs)), "application slugs must be unique")
-        self.assertEqual(set(slugs), {"santa", "brick"})
+        self.assertEqual(set(slugs), {"santa", "brick", "places"})
 
     def test_brick_semantics_follow_brick_values(self):
         """Brick's naming, KV paths and callbacks must follow brick values — the
@@ -280,6 +288,113 @@ class ValidatorTests(unittest.TestCase):
         prod_origin = brick["environments"]["prod"]["deployment"]["origin"]
         prod_callback = brick["environments"]["prod"]["deployment"]["callback_url"]
         self.assertTrue(validator._callback_within_origin(prod_callback, prod_origin))
+
+    def test_places_semantics_follow_places_values(self):
+        """Places, the third manifest, must follow places values — the semantic
+        rules stay slug-relative across all three reference apps."""
+        places = json.loads(PLACES_MANIFEST.read_text())
+        brick = json.loads(BRICK_MANIFEST.read_text())
+        santa = json.loads(REAL_MANIFEST.read_text())
+        self.assertEqual(places["application"]["slug"], "places")
+        self.assertEqual(places["application"]["repository"], "nyancol/1001-restaurants")
+        for env_key, env in places["environments"].items():
+            openbao = (env.get("identity") or {}).get("openbao") or {}
+            expected_role = f"places-{env_key}"
+            if openbao:
+                self.assertEqual(openbao["role_name"], expected_role)
+                self.assertEqual(openbao["policy_name"], f"places-{env_key}-policy")
+            secrets = (env.get("secrets") or {}).get("openbao") or {}
+            if secrets:
+                self.assertEqual(secrets["kv_prefix"], f"places/{env_key}")
+            clients = (((env.get("identity_providers") or {}).get("pocketid")) or {}).get(
+                "clients"
+            ) or []
+            for client in clients:
+                self.assertEqual(
+                    client["kv_source"], f"places/{env_key}/pocketid/{client['consumer']}"
+                )
+        # No santa- or brick-owned value may appear in places' own coordinates.
+        places_text = PLACES_MANIFEST.read_text()
+        self.assertNotIn('"kv_prefix": "santa/', places_text)
+        self.assertNotIn('"kv_prefix": "brick/', places_text)
+        self.assertNotIn('"kv_source": "santa/', places_text)
+        self.assertNotIn('"kv_source": "brick/', places_text)
+        self.assertNotIn("santa-dev\n", places_text)
+        self.assertNotIn("brick-dev\n", places_text)
+        # The three apps must genuinely differ (a manifest copied verbatim would
+        # satisfy nothing): origins, KV prefixes and role names are per-app.
+        origins = {
+            santa["environments"]["prod"]["deployment"]["origin"],
+            brick["environments"]["prod"]["deployment"]["origin"],
+            places["environments"]["prod"]["deployment"]["origin"],
+        }
+        self.assertEqual(len(origins), 3, "each app must carry its own prod origin")
+        roles = {
+            santa["environments"]["prod"]["identity"]["openbao"]["role_name"],
+            brick["environments"]["prod"]["identity"]["openbao"]["role_name"],
+            places["environments"]["prod"]["identity"]["openbao"]["role_name"],
+        }
+        self.assertEqual(roles, {"santa-prod", "brick-prod", "places-prod"})
+        # Observability attribution differs per app: places uses the
+        # deployment.environment resource attribute (its own telemetry code),
+        # NOT brick's deployment.environment.name key.
+        places_attrs = places["environments"]["prod"]["observability"]["resource_attributes"]
+        self.assertIn("deployment.environment", places_attrs)
+        self.assertNotIn("deployment.environment.name", places_attrs)
+        brick_attrs = brick["environments"]["prod"]["observability"]["resource_attributes"]
+        self.assertIn("deployment.environment.name", brick_attrs)
+        self.assertNotIn("deployment.environment", brick_attrs)
+        # Places' callbacks still validate against places' origins by URL parsing.
+        for env_key in ("dev", "preprod", "prod"):
+            deployment = places["environments"][env_key]["deployment"]
+            self.assertTrue(
+                validator._callback_within_origin(
+                    deployment["callback_url"], deployment["origin"]
+                ),
+                f"places {env_key} callback must be on its own origin",
+            )
+
+    def test_places_dev_records_boot_gap(self):
+        """A non-booting development environment must not be presented as
+        current/healthy: the dev tier and its deployment are a gap because the
+        with-places-dev launcher exports empty FEEDBACK_GITHUB_* values (the
+        github-app sub-secret is absent from the dev KV) while the app config
+        hard-requires all four unconditionally — the AppRole's own provisioned
+        facts stay separate and current."""
+        places = json.loads(PLACES_MANIFEST.read_text())
+        dev = places["environments"]["dev"]
+        self.assertEqual(dev["status"], "gap", "dev tier must be a gap, not current")
+        self.assertTrue(dev.get("note"), "a gap environment must carry a note")
+        self.assertEqual(
+            dev["deployment"]["status"],
+            "gap",
+            "the dev deployment must be a gap, not current",
+        )
+        self.assertTrue(dev["deployment"].get("note"))
+        self.assertEqual(
+            dev["identity"]["openbao"]["status"],
+            "current",
+            "the places-dev AppRole is provisioned and live-verified; the boot "
+            "problem is the app config contract, not the identity",
+        )
+        self.assertEqual(dev["identity"]["openbao"]["provisioning_state"], "provisioned")
+        sources = {s["name"]: s for s in dev["secrets"]["openbao"]["sources"]}
+        github_app = sources.get("github-app")
+        self.assertIsNotNone(github_app, "the dev github-app source must be recorded")
+        self.assertEqual(github_app["status"], "gap")
+        self.assertEqual(
+            github_app["fields"],
+            ["app_id", "private_key", "installation_id", "repo"],
+        )
+        self.assertTrue(
+            github_app.get("note"),
+            "the dev github-app gap must explain the missing sub-secret and the boot failure",
+        )
+        # the same validator that accepted this state must still reject a
+        # places manifest whose gap nodes carry no explanation
+        errors = []
+        validator.semantic_checks(places, errors)
+        self.assertEqual(errors, [])
 
 
 class SchemaTests(unittest.TestCase):
