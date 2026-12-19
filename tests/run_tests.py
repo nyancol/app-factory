@@ -1,0 +1,288 @@
+#!/usr/bin/env python3
+"""Self-tests for the app-factory manifest validator.
+
+Run with the documented command:
+
+    python3 tests/run_tests.py
+
+Everything is standard library only. If the optional `jsonschema` package is
+installed (e.g. via `uv run --with jsonschema tests/run_tests.py`), the suite
+additionally cross-checks tools/validate.py against the reference JSON Schema
+2020-12 implementation; otherwise those checks are skipped. Repeatable from a
+clean checkout: no network, no dependencies, no state.
+"""
+
+import json
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(REPO_ROOT / "tools"))
+
+import validate as validator  # noqa: E402
+
+SCHEMA = REPO_ROOT / "schemas" / "app-manifest.schema.json"
+REAL_MANIFEST = REPO_ROOT / "apps" / "santa" / "app.json"
+FIXTURES_VALID = REPO_ROOT / "tests" / "fixtures" / "valid"
+FIXTURES_INVALID = REPO_ROOT / "tests" / "fixtures" / "invalid"
+
+# Fixture -> substrings that must all appear in the combined error output.
+EXPECTED_FAILURES = {
+    "unknown-environment.json": [
+        "unknown property 'test'",
+        "unknown environment 'test' (canonical: dev, preprod, prod)",
+    ],
+    "bad-owner.json": [
+        "malformed github owner reference",
+        "malformed email owner reference",
+    ],
+    "compose-embedded.json": [
+        "embedded application compose content",
+    ],
+    "openbao-policy-embedded.json": [
+        "embedded OpenBao policy HCL content",
+    ],
+    "role-json-embedded.json": [
+        "embedded OpenBao role JSON content",
+    ],
+    "secret-value.json": [
+        "secret-like value detected",
+    ],
+    "assignment-embedded.json": [
+        "secret-like value detected (credential assignment)",
+        "embedded .env file content",
+    ],
+    "private-key-embedded.json": [
+        "secret-like value detected (private key block)",
+        "embedded PEM key material content",
+    ],
+    "gap-without-note.json": [
+        "status 'gap' requires a 'note'",
+    ],
+    "callback-lookalike.json": [
+        "is not on the tier origin",
+    ],
+    "interval-units.json": [
+        "sync_interval_seconds is not a valid field",
+        "unknown property 'sync_interval_seconds'",
+    ],
+}
+
+
+def load_schema():
+    with open(SCHEMA, "r", encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def errors_for(path):
+    manifest = validator.load_manifest(path)
+    schema = load_schema()
+    errors = []
+    validator.schema_validate(manifest, schema, schema, "$", errors)
+    validator.semantic_checks(manifest, errors)
+    return errors
+
+
+def run_cli(*args):
+    return subprocess.run(
+        [sys.executable, str(REPO_ROOT / "tools" / "validate.py"), *args],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+class ValidatorTests(unittest.TestCase):
+    def test_real_manifest_validates(self):
+        self.assertEqual(errors_for(REAL_MANIFEST), [])
+
+    def test_minimal_fixture_validates(self):
+        self.assertEqual(errors_for(FIXTURES_VALID / "minimal.json"), [])
+
+    def test_invalid_fixtures_rejected_with_expected_reasons(self):
+        for name, expected_substrings in EXPECTED_FAILURES.items():
+            with self.subTest(fixture=name):
+                errors = errors_for(FIXTURES_INVALID / name)
+                self.assertTrue(errors, f"{name} unexpectedly validated")
+                combined = " | ".join(f"{pointer}: {message}" for pointer, message in errors)
+                for substring in expected_substrings:
+                    self.assertIn(substring, combined)
+
+    def test_field_name_inventories_and_paths_stay_allowed(self):
+        """The scanner must not flag non-secret references."""
+        manifest = validator.load_manifest(REAL_MANIFEST)
+        strings = [text for _, text in validator.iter_strings(manifest)]
+        allowed_samples = [
+            "santa/prod/pocketid/client_u2m",  # KV path
+            "secret-santa-data",  # docker volume name
+            "client_u2m",  # consumer name
+            "package.json version unless an explicit service version is set in the environment",
+            "64654a0efd3c39660656a0a124e85cdc64982880",  # 40-hex git commit
+        ]
+        for sample in allowed_samples:
+            self.assertTrue(
+                any(sample in text for text in strings),
+                f"expected the allowed reference {sample!r} to be present in the manifest",
+            )
+        errors = []
+        validator.semantic_checks(manifest, errors)
+        self.assertEqual(errors, [])
+
+    def test_arcane_interval_units_are_minutes(self):
+        """Arcane's syncInterval is minutes: the seconds-named field must not
+        exist in the schema, the manifest or anywhere in the tree, and the
+        validator must reject it."""
+        schema_text = SCHEMA.read_text()
+        manifest_text = REAL_MANIFEST.read_text()
+        self.assertNotIn("sync_interval_seconds", schema_text)
+        self.assertNotIn("sync_interval_seconds", manifest_text)
+        schema = load_schema()
+        self.assertIn("sync_interval_minutes", schema["$defs"]["arcane"]["properties"])
+        manifest = validator.load_manifest(REAL_MANIFEST)
+        arcane = manifest["application"]["platform"]["arcane"]
+        self.assertEqual(arcane["sync_interval_minutes"], 5)
+        self.assertNotIn("sync_interval_seconds", arcane)
+        fixture = FIXTURES_INVALID / "interval-units.json"
+        errors = errors_for(fixture)
+        self.assertTrue(any("sync_interval_seconds is not a valid field" in message for _, message in errors))
+
+    def test_callback_within_origin_by_url_parsing(self):
+        origin = "https://santa.patates.club"
+        self.assertTrue(validator._callback_within_origin(
+            "https://santa.patates.club/api/auth/callback", origin))
+        self.assertTrue(validator._callback_within_origin(
+            "https://santa.patates.club:443/api/auth/callback", origin))  # effective port match
+        self.assertTrue(validator._callback_within_origin(
+            "http://localhost:3222/api/auth/callback", "http://localhost:3222"))
+        # lookalike host: string prefix matches, parsed host does not
+        self.assertFalse(validator._callback_within_origin(
+            "https://santa.patates.club.evil.example/api/auth/callback", origin))
+        self.assertFalse(validator._callback_within_origin(
+            "https://evil.example/?next=https://santa.patates.club/api/auth/callback", origin))
+        # scheme / port / path mismatches
+        self.assertFalse(validator._callback_within_origin(
+            "http://santa.patates.club/api/auth/callback", origin))
+        self.assertFalse(validator._callback_within_origin(
+            "https://santa.patates.club:8443/api/auth/callback", origin))
+        self.assertFalse(validator._callback_within_origin(
+            "https://santa.patates.club/api/auth/callback", "https://santa.patates.club/app"))
+
+    def test_manifest_schema_reference_resolves(self):
+        """Each manifest's $schema must resolve relative to the manifest file."""
+        for manifest_path in [REAL_MANIFEST, *(FIXTURES_VALID.glob("*.json"))]:
+            manifest = json.loads(manifest_path.read_text())
+            ref = manifest.get("$schema")
+            self.assertTrue(ref, f"{manifest_path} has no $schema reference")
+            resolved = (manifest_path.parent / ref).resolve()
+            self.assertTrue(
+                resolved.is_file(),
+                f"{manifest_path}: $schema {ref!r} does not resolve to an existing file ({resolved})",
+            )
+
+    def test_cli_accepts_manifest_file(self):
+        result = run_cli(str(REAL_MANIFEST))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_cli_accepts_manifest_directory(self):
+        result = run_cli(str(REPO_ROOT / "apps"))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_cli_rejects_bad_manifest(self):
+        result = run_cli(str(FIXTURES_INVALID / "secret-value.json"))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("secret-like value detected", result.stdout)
+
+    def test_validator_repeats_from_clean_checkout(self):
+        """Copy the repository (no .git) to a temp dir and run the documented command there."""
+        with tempfile.TemporaryDirectory(prefix="app-factory-clean-") as tmp:
+            target = Path(tmp) / "app-factory"
+            shutil.copytree(
+                REPO_ROOT,
+                target,
+                ignore=shutil.ignore_patterns(".git", "__pycache__", "*.pyc"),
+            )
+            result = subprocess.run(
+                [sys.executable, "tools/validate.py", "apps/santa/app.json"],
+                cwd=target,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("OK", result.stdout)
+
+
+class SchemaTests(unittest.TestCase):
+    def test_schema_shape(self):
+        schema = load_schema()
+        self.assertEqual(schema["$schema"], "https://json-schema.org/draft/2020-12/schema")
+        self.assertIn("$defs", schema)
+        self.assertEqual(schema["properties"]["manifest_version"]["const"], 1)
+        environments = schema["$defs"]["environments"]
+        self.assertEqual(set(environments["properties"].keys()), {"dev", "preprod", "prod"})
+        self.assertFalse(environments["additionalProperties"])
+
+    def test_every_local_ref_resolves(self):
+        schema = load_schema()
+
+        def walk(node):
+            if isinstance(node, dict):
+                if "$ref" in node:
+                    ref = node["$ref"]
+                    self.assertTrue(ref.startswith("#/$defs/"), f"non-local ref {ref}")
+                    target = schema
+                    for part in ref[2:].split("/"):
+                        self.assertIn(part, target, f"broken $ref {ref}")
+                        target = target[part]
+                for value in node.values():
+                    walk(value)
+            elif isinstance(node, list):
+                for value in node:
+                    walk(value)
+
+        walk(schema)
+
+    def test_status_vocabulary(self):
+        schema = load_schema()
+        self.assertEqual(schema["$defs"]["status"]["enum"], ["current", "planned", "gap"])
+
+
+class ReferenceImplementationCrossCheck(unittest.TestCase):
+    """Active only when the optional jsonschema package is available."""
+
+    def setUp(self):
+        try:
+            import jsonschema  # noqa: F401
+        except ImportError:
+            self.skipTest("jsonschema not installed (optional cross-check)")
+
+    def test_schema_is_valid_draft_2020_12(self):
+        from jsonschema import Draft202012Validator
+
+        Draft202012Validator.check_schema(load_schema())
+
+    def test_manifests_match_reference_validator(self):
+        from jsonschema import Draft202012Validator
+
+        validator_ref = Draft202012Validator(load_schema())
+        self.assertTrue(validator_ref.is_valid(json.loads(REAL_MANIFEST.read_text())))
+        self.assertTrue(validator_ref.is_valid(json.loads((FIXTURES_VALID / "minimal.json").read_text())))
+        for name in EXPECTED_FAILURES:
+            instance = json.loads((FIXTURES_INVALID / name).read_text())
+            schema_errors = [e.message for e in validator_ref.iter_errors(instance)]
+            self.assertTrue(schema_errors or _semantic_only_failure(instance, name))
+
+
+def _semantic_only_failure(instance, name):
+    """Fixtures that only violate app-factory semantic rules pass pure schema validation."""
+    errors = []
+    validator.semantic_checks(instance, errors)
+    return bool(errors)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

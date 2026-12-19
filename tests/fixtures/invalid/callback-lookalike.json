@@ -1,0 +1,23 @@
+{
+  "manifest_version": 1,
+  "application": {
+    "slug": "example",
+    "name": "Example App",
+    "repository": "nyancol/example-app",
+    "owners": [{ "kind": "github", "id": "nyancol" }]
+  },
+  "environments": {
+    "prod": {
+      "status": "current",
+      "deployment": {
+        "status": "current",
+        "origin": "https://santa.patates.club",
+        "callback_url": "https://santa.patates.club.evil.example/api/auth/callback"
+      }
+    }
+  },
+  "verification": {
+    "date": "2026-12-19",
+    "sources": [{ "kind": "doc", "label": "fixture", "location": "tests" }]
+  }
+}

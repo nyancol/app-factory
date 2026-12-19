@@ -1,0 +1,32 @@
+{
+  "manifest_version": 1,
+  "application": {
+    "slug": "example",
+    "name": "Example App",
+    "repository": "nyancol/example-app",
+    "owners": [{ "kind": "github", "id": "nyancol" }]
+  },
+  "environments": {
+    "preprod": {
+      "status": "current",
+      "secrets": {
+        "openbao": {
+          "kv_mount": "secret",
+          "kv_prefix": "example/preprod",
+          "sources": [
+            {
+              "name": "app",
+              "fields": ["app_origin", "session_secret"],
+              "status": "current",
+              "note": "an env-file fragment pasted into a note:\nSESSION_SECRET=dummy-session-secret-value-000000000000\nOIDC_CLIENT_SECRET=re_DUMMY_0000000000000000000000\n"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "verification": {
+    "date": "2026-12-19",
+    "sources": [{ "kind": "doc", "label": "fixture", "location": "tests" }]
+  }
+}

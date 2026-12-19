@@ -1,0 +1,24 @@
+{
+  "manifest_version": 1,
+  "application": {
+    "slug": "example",
+    "name": "Example App",
+    "repository": "nyancol/example-app",
+    "owners": [{ "kind": "github", "id": "nyancol" }],
+    "platform": {
+      "arcane": {
+        "sync_name": "Example",
+        "project_name": "Example",
+        "project_directory": "Example",
+        "sync_interval_seconds": 5
+      }
+    }
+  },
+  "environments": {
+    "dev": { "status": "planned" }
+  },
+  "verification": {
+    "date": "2026-12-19",
+    "sources": [{ "kind": "doc", "label": "fixture", "location": "tests" }]
+  }
+}
