@@ -32,9 +32,10 @@
   },
   "environments": {
     "dev": {
-      "status": "current",
+      "status": "gap",
+      "note": "the development environment does not boot today: with-places-dev tolerates the absent secret/places/dev/github-app (metadata list 2026-12-19T23:41Z) and exports empty FEEDBACK_GITHUB_* values, but the app config hard-requires all four unconditionally (src/config.ts, enforced by tests/config-feedback.test.ts; confirmed by executing the loader) — a with-places-dev launch fails at config load until the sub-secret is imported or the dev requirement is relaxed (owner decision, app-owned behavior); the OpenBao identity itself is provisioned and live-verified (see identity.openbao)",
       "deployment": {
-        "status": "current",
+        "status": "gap",
         "channel": "local_host",
         "origin": "http://localhost:3232",
         "callback_url": "http://localhost:3232/api/auth/callback",
@@ -51,7 +52,7 @@
           "kind": "sqlite",
           "note": "host-run development instance; the database lives in the checkout (DATABASE_PATH=./data/app.db, the directory is gitignored; WAL mode with migrations applied at boot)"
         },
-        "note": "started with the with-places-dev launcher plus mise run dev (backend on :3232 with the built UI, Vite dev server on :5173 with HMR proxying /api to the backend; UI work happens on :5173 while the OIDC origin stays the backend :3232, whose derived callback http://localhost:3232/api/auth/callback matches the dedicated places-dev Pocket-ID client); no .env.dev exists in worktrees by design; DEV_LOGIN=true is double-gated to non-production and mints sub dev:<name> sessions logged as warnings"
+        "note": "started with the with-places-dev launcher plus mise run dev (backend on :3232 with the built UI, Vite dev server on :5173 with HMR proxying /api to the backend; UI work happens on :5173 while the OIDC origin stays the backend :3232, whose derived callback http://localhost:3232/api/auth/callback matches the dedicated places-dev Pocket-ID client); no .env.dev exists in worktrees by design; DEV_LOGIN=true is double-gated to non-production and mints sub dev:<name> sessions logged as warnings; the documented launch shape is verified in the repository but the tier itself is a gap — a with-places-dev launch currently fails at config load while the github-app sub-secret is absent (see the environment-level note and the dev secrets sources)"
       },
       "identity": {
         "openbao": {
@@ -108,6 +109,12 @@
               "fields": ["api_key"],
               "status": "current",
               "note": "verified live via metadata list (1 version; custom metadata present); a vault-mode boot without it fails closed — the Google proxy is a places capability"
+            },
+            {
+              "name": "github-app",
+              "fields": ["app_id", "private_key", "installation_id", "repo"],
+              "status": "gap",
+              "note": "the sub-secret is absent under places/dev (metadata list 2026-12-19T23:41Z) although the import mapping and the preprod/prod paths carry it; the launcher warns and exports empty FEEDBACK_GITHUB_* values and the app then fails boot (the four values are hard-required unconditionally), so dev stays unbootable until this sub-secret is imported or the dev requirement is relaxed (owner decision); field names from the import mapping and the entrypoint, no values invented here"
             }
           ],
           "import_tooling": {

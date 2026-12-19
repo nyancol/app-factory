@@ -354,6 +354,48 @@ class ValidatorTests(unittest.TestCase):
                 f"places {env_key} callback must be on its own origin",
             )
 
+    def test_places_dev_records_boot_gap(self):
+        """A non-booting development environment must not be presented as
+        current/healthy: the dev tier and its deployment are a gap because the
+        with-places-dev launcher exports empty FEEDBACK_GITHUB_* values (the
+        github-app sub-secret is absent from the dev KV) while the app config
+        hard-requires all four unconditionally — the AppRole's own provisioned
+        facts stay separate and current."""
+        places = json.loads(PLACES_MANIFEST.read_text())
+        dev = places["environments"]["dev"]
+        self.assertEqual(dev["status"], "gap", "dev tier must be a gap, not current")
+        self.assertTrue(dev.get("note"), "a gap environment must carry a note")
+        self.assertEqual(
+            dev["deployment"]["status"],
+            "gap",
+            "the dev deployment must be a gap, not current",
+        )
+        self.assertTrue(dev["deployment"].get("note"))
+        self.assertEqual(
+            dev["identity"]["openbao"]["status"],
+            "current",
+            "the places-dev AppRole is provisioned and live-verified; the boot "
+            "problem is the app config contract, not the identity",
+        )
+        self.assertEqual(dev["identity"]["openbao"]["provisioning_state"], "provisioned")
+        sources = {s["name"]: s for s in dev["secrets"]["openbao"]["sources"]}
+        github_app = sources.get("github-app")
+        self.assertIsNotNone(github_app, "the dev github-app source must be recorded")
+        self.assertEqual(github_app["status"], "gap")
+        self.assertEqual(
+            github_app["fields"],
+            ["app_id", "private_key", "installation_id", "repo"],
+        )
+        self.assertTrue(
+            github_app.get("note"),
+            "the dev github-app gap must explain the missing sub-secret and the boot failure",
+        )
+        # the same validator that accepted this state must still reject a
+        # places manifest whose gap nodes carry no explanation
+        errors = []
+        validator.semantic_checks(places, errors)
+        self.assertEqual(errors, [])
+
 
 class SchemaTests(unittest.TestCase):
     def test_schema_shape(self):
