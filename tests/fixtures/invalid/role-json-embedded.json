@@ -1,0 +1,26 @@
+{
+  "manifest_version": 1,
+  "application": {
+    "slug": "example",
+    "name": "Example App",
+    "repository": "nyancol/example-app",
+    "owners": [{ "kind": "github", "id": "nyancol" }]
+  },
+  "environments": {
+    "preprod": {
+      "status": "current",
+      "identity": {
+        "openbao": {
+          "auth_type": "github_oidc",
+          "role_name": "example-preprod",
+          "status": "current",
+          "note": "role body inlined so the PR is self-contained:\n{\n  \"token_policies\": [\"example-preprod-policy\"],\n  \"bound_audiences\": [\"openbao\"]\n}\n"
+        }
+      }
+    }
+  },
+  "verification": {
+    "date": "2026-12-19",
+    "sources": [{ "kind": "doc", "label": "fixture", "location": "tests" }]
+  }
+}

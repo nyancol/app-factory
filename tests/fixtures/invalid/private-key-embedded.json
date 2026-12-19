@@ -1,0 +1,26 @@
+{
+  "manifest_version": 1,
+  "application": {
+    "slug": "example",
+    "name": "Example App",
+    "repository": "nyancol/example-app",
+    "owners": [{ "kind": "github", "id": "nyancol" }]
+  },
+  "environments": {
+    "prod": {
+      "status": "current",
+      "identity": {
+        "openbao": {
+          "auth_type": "approle",
+          "role_name": "example-prod",
+          "status": "current",
+          "credential_location": "warning: a key block pasted into a location string must be rejected\n-----BEGIN PRIVATE KEY-----\nDUMMYDUMMY\n-----END PRIVATE KEY-----\n"
+        }
+      }
+    }
+  },
+  "verification": {
+    "date": "2026-12-19",
+    "sources": [{ "kind": "doc", "label": "fixture", "location": "tests" }]
+  }
+}

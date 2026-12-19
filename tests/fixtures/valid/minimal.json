@@ -1,0 +1,65 @@
+{
+  "$schema": "../../schemas/app-manifest.schema.json",
+  "manifest_version": 1,
+  "application": {
+    "slug": "example",
+    "name": "Example App",
+    "repository": "nyancol/example-app",
+    "owners": [{ "kind": "github", "id": "nyancol" }]
+  },
+  "environments": {
+    "dev": {
+      "status": "current",
+      "identity": {
+        "openbao": {
+          "status": "planned",
+          "auth_type": "approle",
+          "role_name": "example-dev",
+          "policy_name": "example-dev-policy",
+          "provisioning_state": "unprovisioned",
+          "note": "AppRole not yet minted; owner approval required before provisioning"
+        }
+      },
+      "secrets": {
+        "openbao": {
+          "kv_mount": "secret",
+          "kv_prefix": "example/dev",
+          "sources": [
+            {
+              "name": "app",
+              "fields": ["app_origin", "session_secret"],
+              "status": "planned"
+            }
+          ]
+        }
+      }
+    },
+    "prod": {
+      "status": "planned",
+      "secrets": {
+        "openbao": {
+          "kv_mount": "secret",
+          "kv_prefix": "example/prod",
+          "sources": [
+            {
+              "name": "app",
+              "fields": ["app_origin", "session_secret"],
+              "status": "planned"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "verification": {
+    "date": "2026-12-19",
+    "sources": [
+      {
+        "kind": "doc",
+        "label": "onboarding plan",
+        "location": "docs/manifest.md",
+        "detail": "planned state only; nothing here is verified live yet"
+      }
+    ]
+  }
+}

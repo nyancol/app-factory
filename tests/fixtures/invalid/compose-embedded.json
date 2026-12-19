@@ -1,0 +1,22 @@
+{
+  "manifest_version": 1,
+  "application": {
+    "slug": "example",
+    "name": "Example App",
+    "repository": "nyancol/example-app",
+    "owners": [{ "kind": "github", "id": "nyancol" }]
+  },
+  "environments": {
+    "dev": {
+      "status": "current",
+      "deployment": {
+        "status": "current",
+        "note": "application compose body copied for convenience:\nservices:\n  example-app:\n    image: example:latest\n    container_name: example\n    volumes:\n      - example-data:/data\n"
+      }
+    }
+  },
+  "verification": {
+    "date": "2026-12-19",
+    "sources": [{ "kind": "doc", "label": "fixture", "location": "tests" }]
+  }
+}

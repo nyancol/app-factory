@@ -1,0 +1,25 @@
+{
+  "manifest_version": 1,
+  "application": {
+    "slug": "example",
+    "name": "Example App",
+    "repository": "nyancol/example-app",
+    "owners": [{ "kind": "github", "id": "nyancol" }]
+  },
+  "environments": {
+    "dev": {
+      "status": "planned"
+    },
+    "test": {
+      "status": "planned",
+      "note": "renaming preprod to test is not allowed; the canonical name is preprod"
+    },
+    "staging": {
+      "status": "planned"
+    }
+  },
+  "verification": {
+    "date": "2026-12-19",
+    "sources": [{ "kind": "doc", "label": "fixture", "location": "tests" }]
+  }
+}

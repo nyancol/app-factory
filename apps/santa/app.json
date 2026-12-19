@@ -1,0 +1,660 @@
+{
+  "$schema": "../schemas/app-manifest.schema.json",
+  "manifest_version": 1,
+  "application": {
+    "slug": "santa",
+    "name": "Secret Santa",
+    "repository": "nyancol/secret-santa",
+    "description": "Secret-santa drawing app (Node 26, Fastify 5, TypeScript, SQLite). First app onboarded through app-factory; reference for the manifest format.",
+    "owners": [
+      { "kind": "github", "id": "nyancol" }
+    ],
+    "platform": {
+      "arcane": {
+        "sync_name": "Secret Santa",
+        "sync_id": "1f572515-b518-4a1b-9433-5b4b88b69b8c",
+        "agent_id": "0",
+        "project_name": "Secret Santa",
+        "project_id": "1d953256-d2eb-4128-b153-2a592cd88019",
+        "project_directory": "Secret_Santa",
+        "repository_url": "https://github.com/nyancol/secret-santa/",
+        "branch": "main",
+        "compose_path": "compose.yaml",
+        "mode": "deploy",
+        "redeploy_policy": "always",
+        "sync_interval_seconds": 5,
+        "auto_sync": true,
+        "pull_image_after_sync": true,
+        "redeploy_after_sync": true,
+        "evidence": "Arcane v3.3.1 read on 2026-12-19: GET /api/agents/0/gitops/syncs + GET /api/agents/0/projects/{id}/runtime"
+      }
+    }
+  },
+  "environments": {
+    "dev": {
+      "status": "current",
+      "deployment": {
+        "status": "current",
+        "channel": "local_host",
+        "origin": "http://localhost:3222",
+        "callback_url": "http://localhost:3222/api/auth/callback",
+        "health_check": {
+          "path": "/api/health",
+          "expected": "HTTP 200 with status ok",
+          "verified": false
+        },
+        "runbook": {
+          "repository": "nyancol/secret-santa",
+          "path": ".agents/skills/dev-env/SKILL.md"
+        },
+        "data_store": {
+          "kind": "sqlite",
+          "note": "host-run development instance; the database lives in the checkout (DATABASE_PATH=./data/app.db) and the playlist is mounted from ~/Documents/santa-data/playlist"
+        },
+        "note": "started with the with-santa-dev launcher plus mise run dev; no .env.dev exists in worktrees by design; canonical dev port 3222"
+      },
+      "identity": {
+        "openbao": {
+          "status": "current",
+          "auth_type": "approle",
+          "role_name": "santa-dev",
+          "policy_name": "santa-dev-policy",
+          "role_definition": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/santa/roles/santa-dev.json"
+          },
+          "policy_definition": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/santa/policies/santa-dev-policy.hcl"
+          },
+          "provisioning": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/santa/bootstrap.sh"
+          },
+          "provisioning_state": "provisioned",
+          "token_ttl": "1h",
+          "token_max_ttl": "24h",
+          "secret_id_ttl": "30d (2592000s)",
+          "credential_location": "~/.config/openbao/santa-dev/ (role_id + secret_id, 0600, outside every repository)",
+          "loader": {
+            "location": "~/.local/bin/with-santa-dev",
+            "behavior": "AppRole login with the on-disk credential pair, fetch secret/santa/dev/*, revoke the token immediately, then exec the command with the values in process memory; the policy also grants read on secret/tooling/stitch for the Stitch integration",
+            "fail_closed": true
+          },
+          "note": "AppRole verified live in the auth/approle/role list on 2026-12-19; role and policy definitions verified in the owning repository"
+        }
+      },
+      "secrets": {
+        "openbao": {
+          "status": "current",
+          "kv_mount": "secret",
+          "kv_prefix": "santa/dev",
+          "sources": [
+            {
+              "name": "app",
+              "fields": ["app_origin", "session_secret"],
+              "status": "current",
+              "note": "verified live via metadata list (paths only)"
+            },
+            {
+              "name": "pocketid/client_u2m",
+              "fields": ["client_id", "client_secret", "issuer", "expires_at"],
+              "status": "current",
+              "note": "expires_at is added by the Pocket-ID rotation procedure when the 30-day policy has run for this client"
+            }
+          ],
+          "import_tooling": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/santa/import-secrets.sh"
+          }
+        }
+      },
+      "identity_providers": {
+        "pocketid": {
+          "status": "gap",
+          "provider": "pocketid.patates.club",
+          "clients": [],
+          "note": "no dedicated dev Pocket-ID client was identified in a metadata-only read of all clients; dev login defaults to the built-in DEV_LOGIN stub, and the dev KV entry pocketid/client_u2m exists but the backing client is unverified — owner to confirm whether dev OIDC is a real capability"
+        }
+      },
+      "observability": {
+        "status": "gap",
+        "stack": "LGTM (grafana/otel-lgtm)",
+        "otlp_endpoint": "unset",
+        "note": "dev deliberately stays dark (no OTLP endpoint in the launcher) although the LGTM stack describes host-run dev instances as canonical exporters (http://127.0.0.1:4318, loopback only) — divergence flagged for an owner decision"
+      }
+    },
+    "preprod": {
+      "status": "current",
+      "deployment": {
+        "status": "current",
+        "channel": "github_actions_slot",
+        "origin": "https://santa-staging.patates.club",
+        "callback_url": "https://santa-staging.patates.club/api/auth/callback",
+        "health_check": {
+          "path": "/api/health",
+          "expected": "HTTP 200 green per preprod-verify.sh",
+          "verified": false
+        },
+        "compose_files": [
+          {
+            "repository": "nyancol/secret-santa",
+            "path": "compose.yaml",
+            "note": "base file, shared with prod"
+          },
+          {
+            "repository": "nyancol/secret-santa",
+            "path": "compose.preprod.yaml",
+            "note": "preprod overlay: own container name, host port 5176, file-based secrets from the CI-assembled .env.preprod"
+          }
+        ],
+        "workflow": {
+          "repository": "nyancol/secret-santa",
+          "path": ".github/workflows/preprod-preview.yml"
+        },
+        "runbook": {
+          "repository": "nyancol/secret-santa",
+          "path": ".agents/skills/ops-preview/SKILL.md"
+        },
+        "reverse_proxy": {
+          "definition": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "ReverseProxy/Caddyfile"
+          },
+          "site": ":8094",
+          "upstream": "santa-staging:3000",
+          "verified": true
+        },
+        "networks": ["caddy_public"],
+        "data_store": {
+          "kind": "sqlite",
+          "container_path": "/data/app.db",
+          "volume": "secret-santa-preprod-data"
+        },
+        "note": "single preview slot on the homelab host, label-gated (preview label on a PR to main), same-repo branches only, forks refused; the slot is evicted by the next preview and torn down on PR close or label removal; origin verified via the Pocket-ID callback and the Caddy route, and the slot was empty (502) at verification time — it only runs while a preview is requested"
+      },
+      "identity": {
+        "openbao": {
+          "status": "current",
+          "auth_type": "github_oidc",
+          "role_name": "santa-preprod",
+          "policy_name": "santa-preprod-policy",
+          "role_definition": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/santa/jwt-roles/santa-preprod.json"
+          },
+          "policy_definition": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/santa/policies/santa-preprod-policy.hcl"
+          },
+          "provisioning": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/santa/bootstrap.sh"
+          },
+          "provisioning_state": "unknown",
+          "token_ttl": "15m",
+          "token_max_ttl": "30m",
+          "bound_audiences": ["openbao"],
+          "bound_claims": {
+            "repository": "nyancol/secret-santa",
+            "environment": "preprod",
+            "job_workflow_ref": "nyancol/secret-santa/.github/workflows/preprod-preview.yml@*"
+          },
+          "credential_location": "none stored: the workflow mints a short-lived GitHub OIDC JWT (job-level id-token permission plus the preprod GitHub environment) and exchanges it at the OpenBao auth/github mount",
+          "loader": {
+            "definition": {
+              "repository": "nyancol/secret-santa",
+              "path": ".agents/skills/ops-preview/scripts/preprod-secrets.sh"
+            },
+            "behavior": "exchange the Actions JWT for a 15m OpenBao token, read secret/santa/preprod/*, assemble .env.preprod (0600) on the runner, structural non-secret values versioned in the script; a local run without OIDC requires an explicit BAO_TOKEN",
+            "fail_closed": true
+          },
+          "note": "no stored long-lived credential by design; a live read of the auth/github role list was denied (403) to the operator identity and was not bypassed — the role is verified via the owning repository plus the workflow contract, live confirmation pending"
+        }
+      },
+      "secrets": {
+        "openbao": {
+          "status": "current",
+          "kv_mount": "secret",
+          "kv_prefix": "santa/preprod",
+          "sources": [
+            {
+              "name": "app",
+              "fields": ["app_origin", "session_secret"],
+              "status": "current",
+              "note": "verified live via metadata list (paths only)"
+            },
+            {
+              "name": "pocketid/client_u2m",
+              "fields": ["client_id", "client_secret", "issuer", "expires_at"],
+              "status": "current"
+            },
+            {
+              "name": "pocketid/brique_user",
+              "fields": ["client_id", "client_secret", "issuer", "api_url", "api_resource"],
+              "status": "current"
+            },
+            {
+              "name": "resend",
+              "fields": ["api_key", "smtp_user", "smtp_from", "smtp_host", "smtp_port", "smtp_secure"],
+              "status": "current"
+            },
+            {
+              "name": "github-app",
+              "fields": ["app_id", "private_key", "installation_id", "repo"],
+              "status": "current"
+            }
+          ],
+          "import_tooling": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/santa/import-secrets.sh"
+          }
+        }
+      },
+      "identity_providers": {
+        "pocketid": {
+          "status": "current",
+          "provider": "pocketid.patates.club",
+          "clients": [
+            {
+              "name": "Secret Santa [Test]",
+              "consumer": "client_u2m",
+              "callbacks": ["https://santa-staging.patates.club/api/auth/callback"],
+              "kv_source": "santa/preprod/pocketid/client_u2m",
+              "status": "current",
+              "note": "verified: Pocket-ID client name and callback (metadata only) plus the KV path convention; the KV client_id value itself is never read by app-factory. The [Test] display name is the owner's naming for the preprod tier — the canonical environment name stays preprod"
+            }
+          ],
+          "note": "the client also holds a brique_user service client (see prod block); preprod currently has one active secret without expiry (pre-policy creation) — see operations.rotation"
+        }
+      },
+      "observability": {
+        "status": "gap",
+        "stack": "LGTM (grafana/otel-lgtm)",
+        "otlp_endpoint": "unset",
+        "network": "telemetry (attached via merge, nothing exported)",
+        "service_name": "secret-santa",
+        "note": "telemetry stays dark by design (no OTLP endpoint in the CI-assembled env file) although the LGTM stack describes the test run as a canonical exporter — divergence flagged for an owner decision"
+      }
+    },
+    "prod": {
+      "status": "current",
+      "deployment": {
+        "status": "current",
+        "channel": "arcane_gitops",
+        "origin": "https://santa.patates.club",
+        "callback_url": "https://santa.patates.club/api/auth/callback",
+        "health_check": {
+          "path": "/api/health",
+          "expected": "HTTP 200 with status ok and db ok",
+          "verified": true
+        },
+        "compose_files": [
+          {
+            "repository": "nyancol/secret-santa",
+            "path": "compose.yaml",
+            "note": "the file the Arcane sync deploys (composePath compose.yaml); references no secret-bearing values"
+          }
+        ],
+        "entrypoint": {
+          "repository": "nyancol/secret-santa",
+          "path": "docker/prod-entrypoint.mjs"
+        },
+        "reverse_proxy": {
+          "definition": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "ReverseProxy/Caddyfile"
+          },
+          "site": ":8095",
+          "upstream": "santa:3000",
+          "verified": true
+        },
+        "networks": ["caddy_public", "telemetry", "openbao_default"],
+        "data_store": {
+          "kind": "sqlite",
+          "container_path": "/data/app.db",
+          "volume": "secret-santa-data"
+        },
+        "runtime": {
+          "observed_status": "running",
+          "observed_health": "healthy",
+          "sync_commit": "64654a0efd3c39660656a0a124e85cdc64982880",
+          "evidence": "Arcane GET /api/agents/0/projects/{id}/runtime on 2026-12-19; the synced commit equals the repository main HEAD (release 0.15.0)"
+        },
+        "note": "prod is built from source at deploy time (image secret-santa:latest) and publishes no host port; the Arcane environment holds only the OpenBao bootstrap pair plus structural values — every secret-bearing value is fetched at boot by the entrypoint"
+      },
+      "identity": {
+        "openbao": {
+          "status": "current",
+          "auth_type": "approle",
+          "role_name": "santa-prod",
+          "policy_name": "santa-prod-policy",
+          "role_definition": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/santa/roles/santa-prod.json"
+          },
+          "policy_definition": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/santa/policies/santa-prod-policy.hcl"
+          },
+          "provisioning": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/santa/bootstrap.sh"
+          },
+          "provisioning_state": "provisioned",
+          "token_ttl": "1h",
+          "token_max_ttl": "24h",
+          "secret_id_ttl": "30d (2592000s)",
+          "credential_location": "Arcane Secret Santa project environment: the bootstrap pair only (BAO_ROLE_ID plus BAO_SECRET_ID), verified by reading the runtime environment structure; no secret values live there",
+          "loader": {
+            "definition": {
+              "repository": "nyancol/secret-santa",
+              "path": "docker/prod-entrypoint.mjs"
+            },
+            "behavior": "AppRole login, fetch secret/santa/prod/*, revoke the token, exec the app with values in process memory; fails closed when any required value is missing and deletes BAO_SECRET_ID from the child environment; without a bootstrap pair it passes through (the dev/preprod path)",
+            "fail_closed": true
+          },
+          "note": "AppRole verified live in the auth/approle/role list on 2026-12-19"
+        }
+      },
+      "secrets": {
+        "openbao": {
+          "status": "current",
+          "kv_mount": "secret",
+          "kv_prefix": "santa/prod",
+          "sources": [
+            {
+              "name": "app",
+              "fields": ["app_origin", "session_secret"],
+              "status": "current",
+              "note": "verified live via metadata list plus KV custom metadata (type app, owner yann)"
+            },
+            {
+              "name": "pocketid/client_u2m",
+              "fields": ["client_id", "client_secret", "issuer", "expires_at"],
+              "status": "current"
+            },
+            {
+              "name": "pocketid/brique_user",
+              "fields": ["client_id", "client_secret", "issuer", "api_url", "api_resource"],
+              "status": "current"
+            },
+            {
+              "name": "resend",
+              "fields": ["api_key", "smtp_user", "smtp_from", "smtp_host", "smtp_port", "smtp_secure"],
+              "status": "current"
+            },
+            {
+              "name": "github-app",
+              "fields": ["app_id", "private_key", "installation_id", "repo"],
+              "status": "current"
+            }
+          ],
+          "import_tooling": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/santa/import-secrets.sh"
+          }
+        }
+      },
+      "identity_providers": {
+        "pocketid": {
+          "status": "current",
+          "provider": "pocketid.patates.club",
+          "clients": [
+            {
+              "name": "Secret Santa",
+              "consumer": "client_u2m",
+              "callbacks": [
+                "https://santa-staging.patates.club/api/auth/callback",
+                "https://santa.patates.club/api/auth/callback"
+              ],
+              "kv_source": "santa/prod/pocketid/client_u2m",
+              "status": "current",
+              "note": "shared-callback pattern: the prod client also lists the staging callback while a dedicated preprod client exists — trimming the staging callback is a rotation-time cleanup (owner decision)"
+            },
+            {
+              "name": "brique_user",
+              "consumer": "brique_user",
+              "callbacks": [],
+              "kv_source": "santa/prod/pocketid/brique_user",
+              "status": "gap",
+              "note": "the KV sub-secret exists (verified via metadata list) and the prod entrypoint consumes it, but the backing Pocket-ID client was not identified in a metadata-only read — owner to confirm which client it is"
+            }
+          ]
+        }
+      },
+      "observability": {
+        "status": "current",
+        "stack": "LGTM (grafana/otel-lgtm)",
+        "definition": {
+          "repository": "nyancol/selfhosted-deployments",
+          "path": "Lgtm/compose.yaml",
+          "ref": "origin/main",
+          "note": "one shared LGTM instance for the whole host; the container lives on the shared telemetry network"
+        },
+        "otlp_endpoint": "http://lgtm:4318",
+        "network": "telemetry",
+        "service_name": "secret-santa",
+        "resource_attributes": {
+          "deployment.environment": "production"
+        },
+        "service_version_source": "package.json version unless an explicit service version is set in the environment",
+        "note": "verified live: the runtime environment sets the OTLP endpoint to the LGTM collector and DEPLOYMENT_ENVIRONMENT to production; the app drops its own health spans and the health endpoint answered 200 (status ok, db ok, version 0.15.0)"
+      }
+    }
+  },
+  "operations": {
+    "build": {
+      "status": "current",
+      "evidence": [
+        {
+          "repository": "nyancol/secret-santa",
+          "path": ".github/workflows/ci.yml"
+        },
+        {
+          "repository": "nyancol/secret-santa",
+          "path": ".github/workflows/sast.yml"
+        }
+      ],
+      "detail": [
+        {
+          "name": "ci.yml",
+          "status": "current",
+          "reference": {
+            "repository": "nyancol/secret-santa",
+            "path": ".github/workflows/ci.yml"
+          },
+          "note": "merge gate on the self-hosted runner: typecheck, lint, format check, tests with coverage thresholds, production build, npm audit at high or worse, full-history betterleaks secret scan, Docker build"
+        },
+        {
+          "name": "sast.yml",
+          "status": "current",
+          "reference": {
+            "repository": "nyancol/secret-santa",
+            "path": ".github/workflows/sast.yml"
+          },
+          "note": "semgrep SAST on main and pull requests"
+        },
+        {
+          "name": "pinned actions",
+          "status": "current",
+          "note": "third-party actions are pinned by commit SHA across the workflows"
+        }
+      ]
+    },
+    "release": {
+      "status": "current",
+      "evidence": [
+        {
+          "repository": "nyancol/secret-santa",
+          "path": ".github/workflows/release.yml"
+        }
+      ],
+      "detail": [
+        {
+          "name": "tag-driven release",
+          "status": "current",
+          "reference": {
+            "repository": "nyancol/secret-santa",
+            "path": ".github/workflows/release.yml"
+          },
+          "note": "a v* tag push verifies the package version and a CHANGELOG entry, builds, attaches an SPDX SBOM and publishes the GitHub Release; the workflow performs no deploys"
+        },
+        {
+          "name": "release process",
+          "status": "current",
+          "reference": {
+            "repository": "nyancol/secret-santa",
+            "path": ".agents/skills/ops-ship/SKILL.md"
+          },
+          "note": "npm version makes the bump plus changelog entry, a release PR is prepared, the human merges and pushes the tag; agents never push tags or merge release PRs"
+        },
+        {
+          "name": "immutable artifact promotion",
+          "status": "planned",
+          "note": "prod promotion is currently by source (main merge, Arcane rebuilds at deploy); publishing a registry image and pinning its digest would make artifacts immutable — owner decision"
+        }
+      ]
+    },
+    "backup": {
+      "status": "current",
+      "evidence": [
+        {
+          "repository": "nyancol/secret-santa",
+          "path": ".agents/skills/ops-data/SKILL.md"
+        }
+      ],
+      "detail": [
+        {
+          "name": "prod SQLite nightly snapshot",
+          "status": "current",
+          "note": "zerobyte snapshots the prod data volume nightly into the secret-santa-in-pi restic repo on the Pi (WAL-aware, read-only volume mount); owner-documented, not independently re-verified on this pass"
+        },
+        {
+          "name": "restore on explicit order",
+          "status": "current",
+          "note": "restores replace the prod volume only on an explicit order, with a stop, restore-into-volume, start and integrity-check sequence; rehearsal-first policy"
+        },
+        {
+          "name": "independent re-verification",
+          "status": "gap",
+          "note": "no zerobyte API key exists, so snapshot freshness was not independently verified; the freshness check (newest Secret-Santa snapshot under 26h) belongs in the owner's weekly report"
+        },
+        {
+          "name": "preprod and dev data",
+          "status": "gap",
+          "note": "not backed up (disposable by design); the preprod volume must never be a restore source or target for prod"
+        }
+      ]
+    },
+    "rotation": {
+      "status": "current",
+      "evidence": [
+        {
+          "repository": "nyancol/selfhosted-deployments",
+          "path": ".agents/skills/potatoid-operator/SKILL.md"
+        }
+      ],
+      "detail": [
+        {
+          "name": "Pocket-ID client secrets, 30-day expiry",
+          "status": "current",
+          "note": "owner policy since 2026-12-08: every generated client secret expires 30 days after creation; rotation is zero-downtime with overlapping active secrets and the expiry is mirrored into KV as the expires_at field; live check 2026-12-19 shows active secrets with 30-day and 90-day horizons"
+        },
+        {
+          "name": "OpenBao AppRole SecretID, 30-day TTL",
+          "status": "current",
+          "note": "santa-dev and santa-prod role definitions pin secret_id_ttl 2592000 (30 days); SecretID rotation is value-based (OpenBao 2.7 removed accessor endpoints) and belongs to the OpenBao operator bot"
+        },
+        {
+          "name": "pre-policy secrets without expiry",
+          "status": "gap",
+          "note": "the prod client still holds two active secrets with no expiry and the preprod [Test] client holds one; they predate the 30-day policy and should be pruned after the next overlap rotation"
+        },
+        {
+          "name": "Resend key and GitHub App key rotation",
+          "status": "gap",
+          "note": "no documented rotation procedure exists for the Resend API key or the GitHub App private key"
+        }
+      ]
+    },
+    "drift": {
+      "status": "gap",
+      "note": "partially covered: application compose drift is handled by Arcane; OpenBao desired-state drift is not detected automatically",
+      "detail": [
+        {
+          "name": "compose-file drift",
+          "status": "current",
+          "note": "Arcane autoSync pulls the canonical compose every 5s and the runtime exposes the synced commit, which this manifest records under prod.deployment.runtime"
+        },
+        {
+          "name": "OpenBao desired-state drift",
+          "status": "gap",
+          "note": "policy, role and JWT-role files sync to the OpenBao project directory, but applying them runs the per-app bootstrap script by hand and nothing compares live OpenBao state against the repository"
+        }
+      ]
+    },
+    "audit": {
+      "status": "gap",
+      "note": "no verified audit trail for OpenBao access or identity-provisioning events was found during this pass; audit devices, if any, were not inspected (operator identity lacks sys access, 403 left untouched)"
+    },
+    "offboarding": {
+      "status": "gap",
+      "note": "no documented offboarding procedure exists (revoking AppRoles and JWT roles, removing KV sub-secrets, removing Pocket-ID clients, deleting the Arcane project and sync); to be designed in app-factory and applied through the owning repositories"
+    }
+  },
+  "verification": {
+    "date": "2026-12-19",
+    "sources": [
+      {
+        "kind": "repo",
+        "label": "application repository",
+        "location": "nyancol/secret-santa",
+        "ref": "64654a0efd3c39660656a0a124e85cdc64982880",
+        "detail": "main HEAD at verification: compose files, Dockerfile, prod entrypoint, workflows, ops skills, .env.sample"
+      },
+      {
+        "kind": "repo",
+        "label": "deployment desired state",
+        "location": "nyancol/selfhosted-deployments",
+        "detail": "OpenBao/openbao/apps/santa (policies, AppRoles, JWT role, import mapping, bootstrap), ReverseProxy/Caddyfile, Backups, Lgtm (origin/main)"
+      },
+      {
+        "kind": "api",
+        "label": "Arcane GitOps syncs and project runtime",
+        "location": "arcane.patates.club",
+        "detail": "read-only with fresh AppRole credentials: GET /api/agents/0/gitops/syncs, GET /api/agents/0/projects/{id}/runtime, GET /api/version (v3.3.1); no sync, redeploy or mutation"
+      },
+      {
+        "kind": "api",
+        "label": "OpenBao metadata only",
+        "location": "http://127.0.0.1:8200",
+        "detail": "KV metadata list for santa/{dev,preprod,prod} (paths and custom metadata only), AppRole role list; no KV data values were read and no 403 was bypassed"
+      },
+      {
+        "kind": "api",
+        "label": "Pocket-ID client metadata only",
+        "location": "https://pocketid.patates.club",
+        "detail": "GET /api/admin/clients filtered to names and callback URLs; no client secrets read, nothing rotated"
+      },
+      {
+        "kind": "endpoint",
+        "label": "prod health",
+        "location": "https://santa.patates.club/api/health",
+        "detail": "HTTP 200, status ok, db ok, version 0.15.0"
+      },
+      {
+        "kind": "live_config",
+        "label": "Arcane runtime environment structure",
+        "location": "arcane.patates.club",
+        "detail": "the prod service environment carries structural values plus the OpenBao bootstrap pair only; no secret values were copied into this manifest"
+      },
+      {
+        "kind": "doc",
+        "label": "owner practices",
+        "location": "nyancol/selfhosted-deployments/.agents/skills/potatoid-operator/SKILL.md",
+        "detail": "30-day secret expiry (2026-12-08), zero-downtime overlap rotation, per-consumer KV convention, standard app onboarding (2026-12-11); treated as owner policy, not universal fact"
+      }
+    ]
+  }
+}

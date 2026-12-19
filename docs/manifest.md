@@ -1,0 +1,198 @@
+# Application manifests
+
+An **application manifest** is app-factory's declarative, reference-only
+description of one application: what it is, where its canonical files live,
+which identities and secrets each tier uses, and what is verified, planned
+or missing. It is *not* infrastructure-as-code: nothing in a manifest is
+applied anywhere. It is a reviewed, validated, dated snapshot of agreements
+and verified state that makes onboarding, drift conversations and offboarding
+mechanical instead of tribal.
+
+- Format: JSON (see "Format" below), schema
+  [`schemas/app-manifest.schema.json`](../schemas/app-manifest.schema.json),
+  one file per application at `apps/<slug>/app.json`.
+- Validated by [`tools/validate.py`](../tools/validate.py); see
+  [Validation](#validation).
+- Semantics defined here; ownership rules in
+  [`docs/boundaries.md`](boundaries.md).
+
+## Format: JSON, and why not YAML
+
+The first manifest was named `apps/santa/app.json` rather than `app.yaml` on
+purpose. The validator is standard-library-only (Python 3.9+, no third-party
+packages) so that validation is repeatable offline from any clean checkout —
+and the Python standard library has no YAML parser. Introducing a YAML
+dependency (PyYAML via pip/uv, or js-yaml via a package.json app-factory
+does not otherwise need) would trade repeatability for syntax. The schema
+itself is format-agnostic: if the owner later approves a YAML dependency,
+adding a YAML loader behind the same checks is a contained change and the
+manifest can move to `app.yaml` without semantic changes.
+
+## What a manifest is and is not
+
+| A manifest | A manifest is not |
+|---|---|
+| describes identity, environments and operations of one app | executable configuration |
+| references canonical files in their owning repositories | a copy of those files |
+| records verified state with dates and evidence | a promise that the state is still true later |
+| carries field-name inventories | a carrier of secret values |
+
+## Environment model
+
+Canonical environments are `dev`, `preprod`, `prod`:
+
+- **dev** — local development on a workstation (host-run), secrets fetched
+  per launch from OpenBao by a developer-side loader.
+- **preprod** — *the test tier*: the single staging slot on the homelab
+  deployed from a PR head by CI. The name `preprod` is canonical; existing
+  paths (KV prefixes, the OpenBao JWT bound claim, the GitHub environment)
+  say `preprod` and are not renamed to `test`. Display names such as the
+  Pocket-ID `[Test]` client suffix are labels, not environments.
+- **prod** — live, deployed by Arcane GitOps from the app repository's main
+  branch.
+
+The schema accepts only these three keys under `environments` (at least one
+required); anything else — including a `test` or `staging` key — is rejected
+as an unknown environment.
+
+## References versus embedded content
+
+Canonical content (OpenBao policies/roles, application compose, entrypoints,
+workflows) lives in the owning repositories. A manifest points at it:
+
+```json
+{
+  "repository": "nyancol/selfhosted-deployments",
+  "path": "OpenBao/openbao/apps/santa/roles/santa-prod.json",
+  "ref": "origin/main",
+  "note": "optional, short"
+}
+```
+
+Embedded content is rejected by the validator. A manifest string must never
+contain OpenBao policy HCL, role JSON bodies, compose file bodies, `.env`
+lines or PEM blocks — not in notes, not "for review convenience", not
+anywhere. This is enforced by pattern matching over every string in the
+document (see `EMBEDDED_MARKERS` in `tools/validate.py`) and is tested with
+fixtures.
+
+## Status vocabulary
+
+Every significant block carries a `status`:
+
+- `current` — verified against the live system or the owning repository on
+  the manifest's `verification.date`. The evidence lives in the block (or in
+  `verification.sources`).
+- `planned` — agreed or designed, not yet implemented. Appears in manifests
+  so plans are reviewable.
+- `gap` — missing or unverified. A capability the charter expects but that
+  does not exist (or could not be verified) is recorded as a gap, never as
+  invented coverage. A `gap` entry **must** carry a `note` explaining what is
+  missing or unverified (enforced).
+
+`current` claims decay: a manifest only states what was true at
+`verification.date`. Anything with a stale date is a prompt to re-verify,
+not a statement about today.
+
+## Secret handling
+
+- `secrets.openbao.sources[]` is a **field-name inventory**: `name` is the KV
+  sub-path under the prefix, `fields` lists field names only. Values never
+  appear.
+- `credential_location` describes *where* bootstrap credentials live (a
+  path, a store), never a value.
+- The validator rejects credential-shaped values (API-key formats, private
+  key blocks, JWTs, credential assignments) while allowing field names, KV
+  paths and other non-secret references. Test fixtures use obvious dummy
+  values only.
+- Pocket-ID client entries reference the KV path that holds their credential
+  fields; the client credential values are never read or copied.
+
+## Field reference (by top-level block)
+
+- `manifest_version` — `1`.
+- `application` — `slug` (lowercase, used in KV prefixes and role names),
+  `name`, `repository` (`owner/repo`), `owners` (kind `github`/`team`/`email`
+  with kind-specific syntax checks), optional `platform.arcane` with the
+  live Arcane sync/project facts (names, ids, policies — read from the API,
+  never guessed).
+- `environments.<env>` — `status`, and optional blocks:
+  - `deployment` — `channel` (`arcane_gitops`, `github_actions_slot`,
+    `local_host`), non-secret `origin`/`callback_url` (only when verified),
+    `health_check`, `compose_files`/`entrypoint`/`workflow`/`runbook`
+    references, `reverse_proxy` site facts, `networks`, `data_store`,
+    observed `runtime` (status/health/sync commit + evidence).
+  - `identity.openbao` — `auth_type` (`approle`, `github_oidc`, `none`),
+    `role_name`, `policy_name`, references to the canonical role/policy
+    definitions and provisioning script, `provisioning_state`, TTL facts,
+    non-secret `bound_audiences`/`bound_claims`, `credential_location`, and
+    the `loader` (definition/location/behavior/fail_closed).
+  - `secrets.openbao` — `kv_mount`, `kv_prefix` (must equal
+    `<slug>/<env>`), `sources[]` (per-source field inventories),
+    `import_tooling` reference.
+  - `identity_providers.pocketid` — provider origin and `clients[]` (name,
+    `consumer` = the KV sub-path under `pocketid/`, callbacks, `kv_source`,
+    status).
+  - `observability` — stack, canonical definition reference, OTLP endpoint
+    (`unset` when the tier deliberately stays dark), network,
+    `service_name`, `resource_attributes`, version source.
+- `operations` — `build`, `release`, `backup`, `rotation`, `drift`,
+  `audit`, `offboarding`; each with `status`, optional `evidence`
+  references and `detail[]` items that carry their own status.
+- `verification` — `date` and `sources[]` (kind `repo`/`api`/`endpoint`/
+  `live_config`/`doc`, label, location, ref, detail).
+
+Cross-field consistency rules enforced beyond the schema:
+
+- `secrets.openbao.kv_prefix` must equal `<slug>/<env>`.
+- Pocket-ID `kv_source` must equal `<kv_prefix>/pocketid/<consumer>`.
+- `role_name`/`policy_name` must start with `<slug>-`.
+- a `bound_claims.environment` claim must match its environment block.
+- `callback_url` must be under `origin`.
+- `gap` entries must have a `note`.
+
+## Validation
+
+```bash
+python3 tools/validate.py apps/santa/app.json   # one manifest
+python3 tools/validate.py apps/                 # every manifest
+python3 tests/run_tests.py                      # full self-test (fixtures included)
+```
+
+The validator is Python 3.9+ standard library only — no dependencies, no
+network, repeatable from a clean checkout (the self-test proves it by
+copying the repository to a temp directory and running there). If the
+optional `jsonschema` package happens to be installed, the self-test
+additionally cross-checks the schema and every fixture against the reference
+JSON Schema 2020-12 implementation.
+
+Exit codes: `0` all valid, `1` validation errors, `2` usage/IO error.
+
+## Onboarding lifecycle
+
+A new application moves through these stages; the manifest is the artifact
+that carries each stage's output:
+
+1. **Inventory** — read-only survey of the app's reality: repository,
+   compose files, identity needs (Pocket-ID consumers per environment),
+   secret sources and field names, deployment tier, observability.
+2. **Manifest** — write `apps/<slug>/app.json` describing the inventory,
+   with every unverified fact marked `planned` or `gap`.
+3. **Validate / plan** — `python3 tools/validate.py apps/<slug>/app.json`;
+   review the gap list; produce the exact PRs the owning repositories need
+   (policies/roles in the deployments repository, app changes in the app
+   repository, Pocket-ID clients via the identity operator).
+4. **Owner review** — the owner approves the PRs *and* any live action they
+   imply; nothing is applied by app-factory itself.
+5. **Apply in owning systems** — merge the owning-repository PRs; run the
+   approved provisioning (bootstrap scripts, client creation, Arcane
+   project) through the owner's operators.
+6. **Verify** — re-read the live systems read-only, record evidence and the
+   verification date in the manifest, flip statuses from `planned` to
+   `current` (or document what did not hold).
+7. **Operate** — keep the manifest current as releases, rotations and
+   incidents change reality; gaps stay visible until closed.
+8. **Offboard** — reverse step 5 explicitly (revoke identities, remove KV
+   sub-secrets, remove clients, remove the Arcane project), then retire the
+   manifest. Offboarding procedures are currently a platform gap; an
+   app-factory offboarding runbook is to be designed.

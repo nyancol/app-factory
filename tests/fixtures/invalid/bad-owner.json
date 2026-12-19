@@ -1,0 +1,19 @@
+{
+  "manifest_version": 1,
+  "application": {
+    "slug": "example",
+    "name": "Example App",
+    "repository": "nyancol/example-app",
+    "owners": [
+      { "kind": "github", "id": "nyancol/" },
+      { "kind": "email", "id": "not-an-email" }
+    ]
+  },
+  "environments": {
+    "dev": { "status": "planned" }
+  },
+  "verification": {
+    "date": "2026-12-19",
+    "sources": [{ "kind": "doc", "label": "fixture", "location": "tests" }]
+  }
+}
