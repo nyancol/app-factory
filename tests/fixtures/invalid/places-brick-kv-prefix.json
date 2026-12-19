@@ -1,0 +1,39 @@
+{
+  "$schema": "../../../schemas/app-manifest.schema.json",
+  "manifest_version": 1,
+  "application": {
+    "slug": "places",
+    "name": "In my Belly",
+    "repository": "nyancol/1001-restaurants",
+    "owners": [{ "kind": "github", "id": "nyancol" }]
+  },
+  "environments": {
+    "prod": {
+      "status": "current",
+      "secrets": {
+        "openbao": {
+          "kv_mount": "secret",
+          "kv_prefix": "brick/prod",
+          "sources": [
+            {
+              "name": "app",
+              "fields": ["app_origin", "session_secret"],
+              "status": "current"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "verification": {
+    "date": "2026-12-20",
+    "sources": [
+      {
+        "kind": "doc",
+        "label": "copy-paste error fixture",
+        "location": "tests/fixtures/invalid/places-brick-kv-prefix.json",
+        "detail": "a places manifest carrying brick's KV prefix: the semantic KV rule must resolve per slug (places/prod) across all three reference manifests, never hardcode any earlier app"
+      }
+    ]
+  }
+}

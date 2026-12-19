@@ -53,6 +53,9 @@ apps/
   santa/app.json                   first application manifest: Secret Santa
   brick/app.json                   second application manifest: Brick Master
                                    Tracker — proves the format generalizes
+  places/app.json                  third application manifest: In my Belly
+                                   (1001-restaurants) — same schema, third
+                                   naming/KV/identity family
 tools/
   validate.py                      validator (Python 3.9+ stdlib only)
 tests/
@@ -67,8 +70,9 @@ tests/
 # validate one manifest (or all of them with `apps/`)
 python3 tools/validate.py apps/santa/app.json
 python3 tools/validate.py apps/brick/app.json
+python3 tools/validate.py apps/places/app.json
 
-# full self-test: both real manifests, the minimal fixture, rejection
+# full self-test: all three real manifests, the minimal fixture, rejection
 # fixtures, clean-checkout repeatability (stdlib only, no network)
 python3 tests/run_tests.py
 ```
@@ -93,15 +97,16 @@ makes the self-test cross-check the schema against the reference draft
   KV paths, role/policy naming, OIDC callback under origin.
 - `gap` entries must explain themselves with a note.
 
-All of these rules are slug-relative: the second manifest (`brick`) passes the
-same schema and the same semantic checks as the first (`santa`) while carrying
-entirely different names, paths and origins, and the test suite rejects
-copy-paste mistakes (a brick manifest carrying santa's KV prefix or Pocket-ID
-path is rejected).
+All of these rules are slug-relative: the second (`brick`) and third
+(`places`) manifests pass the same schema and the same semantic checks as the
+first (`santa`) while carrying entirely different names, paths and origins,
+and the test suite rejects copy-paste mistakes (a brick manifest carrying
+santa's KV prefix or Pocket-ID path is rejected, and so is a places manifest
+carrying brick's KV prefix or role names).
 
 ## Status of this repository
 
-The repository carries the charter plus two application manifests:
+The repository carries the charter plus three application manifests:
 
 - `santa` (Secret Santa) — the first manifest, verified read-only on
   2026-12-19/20 against the application repository, the deployment desired
@@ -112,6 +117,13 @@ The repository carries the charter plus two application manifests:
   the proof that the format generalizes: different slug, repository, origins,
   identity names, KV prefixes and Pocket-ID consumers, same schema, same
   validator, same tests.
+- `places` (In my Belly, repository `1001-restaurants`) — the third manifest,
+  verified read-only on 2026-12-20 with the same method. It adds a third
+  naming/KV/identity family and the first positive backup case (an enabled
+  zerobyte schedule with a fresh snapshot), while keeping the same schema, the
+  same validator and the same tests — including its own observability
+  attribution key (`deployment.environment`, not brick's
+  `deployment.environment.name`).
 
 Gaps are recorded in the manifests rather than papered over; see their
 `operations` and `verification` blocks.

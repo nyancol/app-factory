@@ -30,7 +30,7 @@ to `app.yaml` without semantic changes.
 
 ## Reference manifests
 
-Two manifests currently exercise the format:
+Three manifests currently exercise the format:
 
 - [`apps/santa/app.json`](../apps/santa/app.json) — Secret Santa, the first
   application onboarded (the reference for the format itself).
@@ -40,6 +40,13 @@ Two manifests currently exercise the format:
   and it validates with the same schema and the same semantic rules — which is
   the point of having a second manifest: nothing in the format, the validator
   or the tests may assume the first application's values.
+- [`apps/places/app.json`](../apps/places/app.json) — In my Belly
+  (repository `1001-restaurants`, deployment identity `places`), the third
+  application. A third slug, repository, origin set, identity family and KV
+  prefix tree under the same schema and the same semantic rules, plus the
+  first positive backup case; it also shows that per-app observability
+  attribution (the exact resource-attribute keys) is recorded per app, not
+  copied between apps.
 
 ## Multiple applications
 
@@ -51,7 +58,7 @@ Two manifests currently exercise the format:
   the self-test additionally pins the discovered set to exactly the expected
   applications with unique slugs, so an accidental copy is caught, not just a
   semantic mismatch inside one file.
-- Per-app facts are recorded per app: two apps may share platform components
+- Per-app facts are recorded per app: apps may share platform components
   (the same LGTM stack, the same Caddy file, the same OpenBao mount) while
   keeping their own prefixes, roles and clients. Shared platform facts belong
   to the owning repository's definition, which each manifest references.
@@ -185,8 +192,9 @@ Cross-field consistency rules enforced beyond the schema:
 ## Validation
 
 ```bash
-python3 tools/validate.py apps/santa/app.json   # one manifest
-python3 tools/validate.py apps/brick/app.json   # the other reference manifest
+python3 tools/validate.py apps/santa/app.json   # first reference manifest
+python3 tools/validate.py apps/brick/app.json   # second reference manifest
+python3 tools/validate.py apps/places/app.json  # third reference manifest
 python3 tools/validate.py apps/                 # every manifest
 python3 tests/run_tests.py                      # full self-test (fixtures included)
 ```
