@@ -538,7 +538,7 @@
         {
           "name": "zerobyte coverage",
           "status": "gap",
-          "note": "current repositories, volumes and schedules cover vaultwarden, immich, pocket-id, places and LGTM only; there is no Secret Santa repository, volume, schedule or task history, and the secret-santa-data volume is not mounted into the zerobyte container (verified via a read-only database copy on 2026-12-20, no API key needed)"
+          "note": "exact inventory from a fresh consistent read-only database copy on 2026-12-20: repositories and schedules cover vaultwarden, immich, pocket-id, places and LGTM only (the mounted volumes are those plus Caddy, which has no repository and no schedule); there is no Secret Santa repository, volume, schedule or task history, and the secret-santa-data volume is not mounted into the zerobyte container (no API key needed)"
         },
         {
           "name": "restore runbook",

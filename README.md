@@ -51,6 +51,8 @@ schemas/
   app-manifest.schema.json         the manifest JSON Schema (draft 2020-12)
 apps/
   santa/app.json                   first application manifest: Secret Santa
+  brick/app.json                   second application manifest: Brick Master
+                                   Tracker — proves the format generalizes
 tools/
   validate.py                      validator (Python 3.9+ stdlib only)
 tests/
@@ -64,9 +66,10 @@ tests/
 ```bash
 # validate one manifest (or all of them with `apps/`)
 python3 tools/validate.py apps/santa/app.json
+python3 tools/validate.py apps/brick/app.json
 
-# full self-test: real manifest, minimal fixture, rejection fixtures,
-# clean-checkout repeatability (stdlib only, no network)
+# full self-test: both real manifests, the minimal fixture, rejection
+# fixtures, clean-checkout repeatability (stdlib only, no network)
 python3 tests/run_tests.py
 ```
 
@@ -90,11 +93,25 @@ makes the self-test cross-check the schema against the reference draft
   KV paths, role/policy naming, OIDC callback under origin.
 - `gap` entries must explain themselves with a note.
 
+All of these rules are slug-relative: the second manifest (`brick`) passes the
+same schema and the same semantic checks as the first (`santa`) while carrying
+entirely different names, paths and origins, and the test suite rejects
+copy-paste mistakes (a brick manifest carrying santa's KV prefix or Pocket-ID
+path is rejected).
+
 ## Status of this repository
 
-The first deliverable is the charter plus the `santa` (Secret Santa) manifest,
-whose facts were verified read-only on 2026-12-19/20 against the application
-repository, the deployment desired state, the live Arcane API, OpenBao
-metadata (paths only), Pocket-ID client metadata (names/callbacks only) and
-the live prod health endpoint. Gaps are recorded in the manifest rather than
-papered over; see its `operations` and `verification` blocks.
+The repository carries the charter plus two application manifests:
+
+- `santa` (Secret Santa) — the first manifest, verified read-only on
+  2026-12-19/20 against the application repository, the deployment desired
+  state, the live Arcane API, OpenBao metadata (paths only), Pocket-ID client
+  metadata (names/callbacks only) and the live prod health endpoint.
+- `brick` (Brick Master Tracker) — the second manifest, verified read-only on
+  2026-12-20 with the same method (plus the zerobyte backup inventory). It is
+  the proof that the format generalizes: different slug, repository, origins,
+  identity names, KV prefixes and Pocket-ID consumers, same schema, same
+  validator, same tests.
+
+Gaps are recorded in the manifests rather than papered over; see their
+`operations` and `verification` blocks.

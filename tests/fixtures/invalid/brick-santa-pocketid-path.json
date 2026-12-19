@@ -1,0 +1,40 @@
+{
+  "$schema": "../../../schemas/app-manifest.schema.json",
+  "manifest_version": 1,
+  "application": {
+    "slug": "brick",
+    "name": "Brick Master Tracker",
+    "repository": "nyancol/Brick-Master-Tracker",
+    "owners": [{ "kind": "github", "id": "nyancol" }]
+  },
+  "environments": {
+    "preprod": {
+      "status": "current",
+      "identity_providers": {
+        "pocketid": {
+          "provider": "pocketid.patates.club",
+          "clients": [
+            {
+              "name": "Brick Tracker [Test]",
+              "consumer": "client_u2m",
+              "callbacks": ["https://brique-dev.patates.club/api/auth/callback"],
+              "kv_source": "santa/preprod/pocketid/client_u2m",
+              "status": "current"
+            }
+          ]
+        }
+      }
+    }
+  },
+  "verification": {
+    "date": "2026-12-20",
+    "sources": [
+      {
+        "kind": "doc",
+        "label": "copy-paste error fixture",
+        "location": "tests/fixtures/invalid/brick-santa-pocketid-path.json",
+        "detail": "a brick manifest whose Pocket-ID client KV source points at santa's path: the per-consumer rule must resolve per slug (brick/preprod), never hardcode the first app"
+      }
+    ]
+  }
+}
