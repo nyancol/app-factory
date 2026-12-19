@@ -148,7 +148,10 @@ Cross-field consistency rules enforced beyond the schema:
 - Pocket-ID `kv_source` must equal `<kv_prefix>/pocketid/<consumer>`.
 - `role_name`/`policy_name` must start with `<slug>-`.
 - a `bound_claims.environment` claim must match its environment block.
-- `callback_url` must be under `origin`.
+- `callback_url` must be on the tier origin: scheme, hostname and effective
+  port must match exactly (compared by URL parsing, not string prefix, so
+  lookalike hosts fail) and the callback path must live inside the origin's
+  path.
 - `gap` entries must have a `note`.
 
 ## Validation

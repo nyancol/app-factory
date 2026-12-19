@@ -265,7 +265,7 @@
           "type": "string",
           "pattern": "^https?://",
           "maxLength": 512,
-          "description": "OIDC callback URL (must be non-secret; starts with origin)."
+          "description": "OIDC callback URL (must be non-secret and on the tier origin: scheme, hostname, effective port and path boundary are compared by URL parsing, not string prefix; lookalike hosts are rejected)."
         },
         "health_check": {
           "type": "object",
