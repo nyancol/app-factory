@@ -262,7 +262,7 @@
         }
       },
       "observability": {
-        "status": "current",
+        "status": "gap",
         "stack": "LGTM (grafana/otel-lgtm)",
         "otlp_endpoint": "http://lgtm:4318",
         "network": "telemetry",
@@ -271,7 +271,7 @@
           "deployment.environment.name": "preprod"
         },
         "service_version_source": "package.json version, wired in server/telemetry.ts",
-        "note": "the preprod overlay attaches the shared telemetry network and pins the preprod environment attribute while keeping the service name stable, so prod and preprod are distinguished in the shared LGTM backend; no preprod-owned observability stack exists (the shared instance is canonical); live export was not verified this pass (no brick-ops Grafana token available to this read-only session)"
+        "note": "export configuration is present and repo-verified — the preprod overlay attaches the shared telemetry network and pins the preprod environment attribute while keeping the service name stable — but no live export was verified because the preprod slot was down at check time (expected: the slot exists only while a preview is requested), and no brick-tracker preprod sample appeared in the direct Prometheus query that confirmed the prod export; unverified, not dark by design — the configuration is real and should export on the next preview"
       }
     },
     "prod": {
@@ -418,7 +418,7 @@
           "deployment.environment.name": "production"
         },
         "service_version_source": "package.json version (resolved automatically in server/telemetry.ts, which also derives the environment attribute from the app environment when it is not set explicitly)",
-        "note": "verified: the Arcane runtime environment sets the OTLP endpoint, the service name and the production environment attribute; the app exports traces and metrics over OTLP HTTP and closes them on shutdown; live export health was not verified this pass (no brick-ops Grafana token available to this read-only session). The declarative Brick dashboard was removed from Lgtm/ at owner request on 2026-12-20 (PR #8 in the deployments repository) — no Brick dashboard exists today by decision, not by omission"
+        "note": "verified: the Arcane runtime environment sets the OTLP endpoint, the service name and the production environment attribute, and the export is live — a direct Prometheus query on 2026-12-20 (no Grafana token needed) returned service_name=brick-tracker with deployment_environment_name=production and a fresh http_server_request_duration_seconds_count sample (2026-12-19T23:38:10.687Z, about 21 seconds old at check); the app exports traces and metrics over OTLP HTTP and closes them on shutdown. The declarative Brick dashboard was removed from Lgtm/ at owner request on 2026-12-20 (PR #8 in the deployments repository) — no Brick dashboard exists today by decision, not by omission"
       }
     }
   },
@@ -523,7 +523,7 @@
         {
           "name": "zerobyte coverage",
           "status": "gap",
-          "note": "current repositories, volumes and schedules cover caddy, immich, pocket-id, vaultwarden, places and LGTM only; there is no Brick repository, volume, schedule or task history (1566 task rows scanned, none for Brick), and the bind-mounted prod data path is not mounted into the zerobyte container (verified via a read-only database copy on 2026-12-20, no API key needed)"
+          "note": "exact inventory from a fresh consistent read-only database copy on 2026-12-20: repositories are LGTM in Pi, immich-in-pi, places-in-pi, pocketid-in-pi and vaultwarden-in-pi (all healthy); schedules are immich-to-pi, lgtm-backup-to-pi, places-backup-to-pi, pocket-id-to-pi and vaultwarden-backup-to-pi (all enabled, last status success); mounted volumes are Caddy, Immich, LGTM, Places, Pocket-ID and VaultWarden — Caddy is volume-only, with no repository and no schedule. There is no Brick repository, volume, schedule or task history (1566 task rows scanned, none for Brick), and the bind-mounted prod data path is not mounted into the zerobyte container (no API key needed)"
         },
         {
           "name": "manual cold copies",
@@ -640,14 +640,20 @@
       {
         "kind": "live_config",
         "label": "zerobyte backup inventory",
-        "location": "/var/lib/zerobyte/data/zerobyte.db (read-only copy via docker cp)",
-        "detail": "repositories, volumes, schedules and task history inspected read-only on 2026-12-20; no Brick repository, volume, schedule or task exists and no brick data path is mounted into the zerobyte container"
+        "location": "/var/lib/zerobyte/data/zerobyte.db (fresh consistent read-only copy via docker cp)",
+        "detail": "repositories: LGTM in Pi, immich-in-pi, places-in-pi, pocketid-in-pi, vaultwarden-in-pi (all healthy); schedules: immich-to-pi, lgtm-backup-to-pi, places-backup-to-pi, pocket-id-to-pi, vaultwarden-backup-to-pi (all enabled, last status success); mounted volumes: Caddy, Immich, LGTM, Places, Pocket-ID, VaultWarden (Caddy is volume-only — no repository, no schedule); no Brick repository, volume, schedule or task exists and the Brick bind-mounted data path is not mounted into the container"
       },
       {
         "kind": "endpoint",
         "label": "prod health",
         "location": "https://brique.patates.club/api/healthz",
-        "detail": "HTTP 200 with status ok (verified 2026-12-20)"
+        "detail": "HTTP 200 with status ok (verified 2026-12-20, independently reconfirmed)"
+      },
+      {
+        "kind": "endpoint",
+        "label": "prod telemetry export (direct Prometheus query)",
+        "location": "LGTM Prometheus, direct query without a Grafana token",
+        "detail": "service_name=brick-tracker with deployment_environment_name=production; latest http_server_request_duration_seconds_count sample 2026-12-19T23:38:10.687Z, about 21 seconds old at check — the prod export is live; no brick-tracker preprod sample (the preprod slot was down, expected without a requested preview)"
       },
       {
         "kind": "live_config",
