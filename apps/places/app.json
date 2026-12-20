@@ -570,7 +570,7 @@
         {
           "repository": "nyancol/selfhosted-deployments",
           "path": "Backups/PROVISIONING.md",
-          "note": "why the production provisioning scope stayed LGTM-only at the last apply (the santa entries merged since are proposal-only desired state, not applied) and why the live Places values must never be guessed (the REST path is places, not places-data)"
+          "note": "why the production provisioning scope stayed LGTM-only at the last apply (the santa entries merged since are merged desired state, not applied) and why the live Places values must never be guessed (the REST path is places, not places-data)"
         }
       ],
       "detail": [

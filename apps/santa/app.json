@@ -643,7 +643,7 @@
         {
           "name": "apply precondition (Backup auto-sync)",
           "status": "planned",
-          "note": "the merge-is-inert risk is RESOLVED and the merge itself was confirmed inert: the coordinator changed only the Backup sync's redeployPolicy from running to never at 2026-12-20T00:42Z (owner decision, sync id 22dede6a-b271-4f27-a422-fc5664c7f876); the deployments and procedure PRs merged at 2026-12-20T00:47:49Z and post-merge reads verified the behavior — 00:49Z: policy held (autoSync true, syncInterval 5, redeployAfterSync false, pullImageAfterSync false, project running), lastSyncCommit still the pre-merge 462863c1b4be94c22665c18f5c95a1e71ecf1279; 00:52:34Z: the automatic file sync completed (lastSyncCommit advanced to the merged 3246959f0fd6b447988ae209736902f074791946, status success) with no redeploy, container unchanged — the merged files now sit in the live project directory while the zerobyte provisioning applies only after a separate explicit owner manual redeploy; the earlier 00:40Z read had shown redeployPolicy running, which would have let a merge apply the santa entries, restic init included"
+          "note": "the merge-time-apply risk is RESOLVED and the merge behaved as designed — no container redeploy and no provisioning apply, while the automatic file sync did run and updated the project files: the coordinator changed only the Backup sync's redeployPolicy from running to never at 2026-12-20T00:42Z (owner decision, sync id 22dede6a-b271-4f27-a422-fc5664c7f876); the PRs merged at 2026-12-20T00:47:49Z and post-merge reads verified it — 00:49Z: policy held (autoSync true, syncInterval 5, project running), lastSyncCommit still the pre-merge 462863c1b4be94c22665c18f5c95a1e71ecf1279; 00:52:34Z: the automatic file sync completed (lastSyncCommit advanced to the merged 3246959f0fd6b447988ae209736902f074791946) with no redeploy, container unchanged — the merged files sit in the project directory while the zerobyte provisioning applies only after a separate explicit owner manual redeploy; the earlier 00:40Z read had shown redeployPolicy running, which would have let a merge apply the santa entries on its own"
         },
         {
           "name": "freshness reporting and alerting",
@@ -740,7 +740,7 @@
         "kind": "api",
         "label": "GitHub merge records",
         "location": "github.com (read-only)",
-        "detail": "app-factory PR #4 (head df8bf6e…, merge commit cc967de7… — both 64-hex digests, recorded in full in docs/backup-procedure.md) merged 2026-12-20T00:47:49Z; selfhosted-deployments PR #10 (head 3dd2442e67008a4547e9afa0569d659ca9a48350) merged the same time as merge commit 3246959f0fd6b447988ae209736902f074791946; the santa entries on the deployments main remain proposal-only desired state, never applied to the running zerobyte"
+        "detail": "app-factory PR #4 (head df8bf6e…, merge commit cc967de7…) merged 2026-12-20T00:47:49Z; selfhosted-deployments PR #10 (head 3dd2442e67008a4547e9afa0569d659ca9a48350) merged the same time as merge commit 3246959f0fd6b447988ae209736902f074791946; app-factory uses git's sha256 object format (64-hex OIDs, which the manifest validator rejects as secret-like) so its full digests live in docs/backup-procedure.md; the santa entries are merged desired state on the deployments main, not applied to the running zerobyte"
       },
       {
         "kind": "api",

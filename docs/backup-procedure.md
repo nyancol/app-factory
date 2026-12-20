@@ -168,7 +168,9 @@ is involved at any point:
    The owner chose disable-auto-redeploy-first, and the coordinator changed
    only the Backup sync's redeployPolicy to `never` at 00:42Z, verified
    live with all core settings unchanged and the project running. The merge
-   then ran under that policy and stayed inert: both PRs merged at
+   then ran under that policy with no container redeploy and no provisioning
+   apply (the automatic file sync, by design, did run and updated the
+   project files): both PRs merged at
    00:47:49Z — app-factory PR #4 (head
    `df8bf6e62c5af9f8d8d9331b33d9941b97b013a573e07e9a175d43f4213568db`) as
    merge commit
@@ -472,7 +474,8 @@ status noted):**
    project redeploy/recreate, and verifies runtime, health and the exact
    resource delta (santa repository `secret-santa-in-pi` and volume healthy,
    nine pre-existing resources untouched). No zerobyte API key is involved.
-   **Precondition resolved and the merge confirmed inert (2026-12-20):** the
+   **Precondition resolved; the merge caused no redeploy and no
+   provisioning apply (2026-12-20):** the
    Backup sync's redeployPolicy was changed from running to never (owner
    decision, coordinator-applied and live-verified at 00:42Z); PRs #4 and
    #10 then merged at 00:47:49Z and the post-merge read at 00:49Z found the
