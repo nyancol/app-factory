@@ -116,13 +116,25 @@ in the owning repositories' follow-up work):
   instantiation: internal `POST http://santa:3000/api/v1/backup/snapshot`
   over a shared Docker network, with `WEBHOOK_ALLOWED_ORIGINS=http://santa:3000`).
   On 2026-12-20 the owner chose to **block the public Caddy path first**: a
-  ReverseProxy PR is being prepared to return 404 for
-  `/api/v1/backup/snapshot` on the public santa prod and staging sites (the
-  santa Caddyfile upstreams `:8094`/`:8095` currently pass every path
-  through) while the direct internal zerobyte → santa traffic stays allowed.
-  The block is not merged or live yet, and the public Caddy fallback (PR
-  #66's alternative of calling the webhook through the public site) is not
-  approved.
+  ReverseProxy PR returning 404 for `/api/v1/backup/snapshot` on the public
+  santa prod and staging sites (whose Caddyfile upstreams `:8094`/`:8095`
+  had passed every path through) while the direct internal zerobyte → santa
+  traffic stays allowed. The block is **merged and live**: deployments
+  PR #12 merged at 2026-12-20T10:20:52Z as merge commit
+  `100703564d03158919a1c4799800e6a562c3b34c` (approved head
+  `7b3a5e00b82ee028e4d85e08d0a0413e6010b53b`); a default redeploy left the
+  container unchanged, and the owner-approved forceRecreate redeploy then
+  created `reverse_proxy_caddy`
+  `dfdf45a2b4a8abec73a3cea140ce8f5a71b242ecf7d845676a26f2f921b540e9` at
+  2026-12-20T10:42:44Z — Arcane back to running with all three services
+  running at 10:43Z (the HTTP/2 error did not prevent recreation). Verified
+  live: public prod and staging return empty 404s for
+  `/api/v1/backup/snapshot` and its query variant, while prod `/` and
+  `/api/health` return 200 and `/api/v1/backup/snapshotX` still reaches the
+  app (401, 24 bytes) — only the exact hook path is blocked; staging's other
+  routes return 502 because santa-staging is absent, with the hook path
+  blocked first. The public Caddy fallback (PR #66's alternative of calling
+  the webhook through the public site) is not approved.
 
 Which method an app uses is an owner decision recorded in its manifest.
 Credentials are real and permanent parts of this design — repository
@@ -490,6 +502,12 @@ status noted):**
    not applied: the production provisioning scope at the last apply is
    LGTM-only, the nine UI-managed resources stay UI-managed, no santa
    resource exists, and the automatic main-merge apply was canceled.
+   Also merged and live (a separate ReverseProxy change): the public-path
+   block — deployments PR #12, merged 2026-12-20T10:20:52Z as
+   `100703564d03158919a1c4799800e6a562c3b34c` (approved head
+   `7b3a5e00b82ee028e4d85e08d0a0413e6010b53b`), live in the
+   `reverse_proxy_caddy` container the owner-approved forceRecreate
+   redeploy created at 10:42:44Z (item 4 has the probe evidence).
    No playlist mount (the playlist
    exposure is accepted, decided above).
 
@@ -535,14 +553,26 @@ status noted):**
    owner/operator action in the OpenBao path `secret/santa/prod/backup`
    (field `hook_secret`), fail-closed when unset — the token value and the
    zerobyte-side header-injection step stay out of every repository and PR.
-   **Public-path block first (owner decision, 2026-12-20):** the owner chose
-   to block the public Caddy path before the endpoint can go live — a
-   ReverseProxy PR is being prepared to return 404 for
-   `/api/v1/backup/snapshot` on the public santa prod and staging sites
-   while the direct internal zerobyte → santa traffic stays allowed; it is
-   not merged or live yet, and the public Caddy fallback (PR #66's
-   alternative of calling the webhook through the public site) is not
-   approved.
+   **Public-path block — merged and live (2026-12-20):** the owner chose
+   to block the public Caddy path before the endpoint can go live —
+   deployments PR #12 merged at 10:20:52Z as
+   `100703564d03158919a1c4799800e6a562c3b34c` (approved head
+   `7b3a5e00b82ee028e4d85e08d0a0413e6010b53b`); a default redeploy left
+   the container unchanged, and the owner-approved forceRecreate redeploy
+   then created `reverse_proxy_caddy`
+   `dfdf45a2b4a8abec73a3cea140ce8f5a71b242ecf7d845676a26f2f921b540e9` at
+   10:42:44Z (all three services running at 10:43Z; the HTTP/2 error did
+   not prevent recreation). Verified live: public prod and staging return
+   empty 404s for `/api/v1/backup/snapshot` and its query variant, while
+   prod `/` and `/api/health` return 200 and `/api/v1/backup/snapshotX`
+   still reaches the app (401, 24 bytes); staging's other routes return
+   502 because santa-staging is absent — the exact hook path is blocked
+   first. The direct internal zerobyte → santa traffic stays allowed:
+   `http://santa:3000/` returns 200 from zerobyte and the hook returns 401
+   (secret-santa PR #66 is not live); the Backup sync's redeployPolicy
+   remains `never`, and the running zerobyte still has no santa mount and
+   no `WEBHOOK_*` env. The public Caddy fallback (PR #66's alternative of
+   calling the webhook through the public site) is not approved.
 5. **Owner-managed job settings (browser UI, valid manual option):** create
    the santa backup job with the selected cron, include/exclude paths,
    keepLast-10 retention, pre/post webhooks and notification routing; only

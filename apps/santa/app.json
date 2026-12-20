@@ -522,7 +522,7 @@
     },
     "backup": {
       "status": "gap",
-      "note": "no Secret Santa backup exists in zerobyte today (re-verified read-only on 2026-12-20 against a fresh consistent copy of the zerobyte database, the zerobyte container mount list and the live santa container mounts, re-read again at 00:49Z after the santa desired state and this procedure merged, and at 10:10Z — same container, unchanged mounts, file sync advanced, no redeploy): no santa repository, volume, schedule or task row exists and the secret-santa_secret-santa-data volume is not mounted into zerobyte — the merges themselves (deployments PR #10, app-factory PR #4, both 2026-12-20T00:47:49Z) created no backup, job, schedule, secret or restore evidence; the nightly prod snapshot described by the app's ops-data runbook is stale documentation, not live coverage; the coverage, schedule, retention and restore values below are the designed procedure (docs/backup-procedure.md) and flip to current only after a fresh snapshot proves them",
+      "note": "no Secret Santa backup exists in zerobyte today (re-verified read-only on 2026-12-20 against fresh consistent copies of the zerobyte database and live container mounts, re-read at 00:49Z after the santa desired state merged and at 10:10Z — same container, unchanged mounts, file sync advanced, no redeploy — and after the 10:42:44Z reverse-proxy recreation: still no santa mount, no WEBHOOK_* env, Backup redeployPolicy never, and no endpoint, hook secret, job, schedule, snapshot or rehearsal live): no santa repository, volume, schedule or task row exists and the secret-santa_secret-santa-data volume is not mounted into zerobyte — the merges themselves (deployments PR #10, app-factory PR #4, both 2026-12-20T00:47:49Z) created no backup, job, schedule, secret or restore evidence; the nightly prod snapshot in the ops-data runbook is stale documentation, not live coverage; the coverage, schedule, retention and restore values below are the designed procedure and flip to current only after a fresh snapshot proves them",
       "evidence": [
         {
           "repository": "nyancol/app-factory",
@@ -538,6 +538,11 @@
           "repository": "nyancol/selfhosted-deployments",
           "path": "Backups/compose.yaml",
           "note": "the zerobyte deployment; since PR #10 merged (2026-12-20T00:47:49Z) main declares the santa volume mount as desired state, while the running container still mounts no santa volume (live container inspected read-only 2026-12-20, post-merge re-read 00:49Z)"
+        },
+        {
+          "repository": "nyancol/selfhosted-deployments",
+          "path": "ReverseProxy/Caddyfile",
+          "note": "the public-path block: PR #12 merged 2026-12-20T10:20:52Z, live in the reverse_proxy_caddy container the owner-approved forceRecreate redeploy created at 10:42:44Z — public prod and staging 404 /api/v1/backup/snapshot while the internal zerobyte → santa route stays allowed"
         }
       ],
       "coverage": [
@@ -638,12 +643,21 @@
         {
           "name": "webhook integration contract",
           "status": "planned",
-          "note": "zerobyte POSTs the pre-backup hook internally to http://santa:3000/api/v1/backup/snapshot over a shared Docker network; WEBHOOK_ALLOWED_ORIGINS=http://santa:3000 and WEBHOOK_TIMEOUT >=60s are merged in Backups/compose.yaml but absent from the running container — they apply at the owner's manual redeploy (timeout measured then); auth: Authorization: Bearer <SNAPSHOT_HOOK_TOKEN> from OpenBao secret/santa/prod/backup (field hook_secret), fail-closed when unset; the endpoint db.backup()s with fsync + atomic rename, gated on PRAGMA integrity_check; owner decision 2026-12-20: block the public Caddy path first — a ReverseProxy PR in preparation 404s the path on public prod and staging while internal zerobyte → santa stays allowed (not merged, not live; the public Caddy fallback is not approved); token and header injection stay out of every repository and PR (secret staging open); cold-copy: a failed post-backup start hook leaves the app stopped; zerobyte warns, the alert closes once the container is verified running"
+          "note": "zerobyte POSTs the pre-backup hook internally to http://santa:3000/api/v1/backup/snapshot over the shared Docker network; WEBHOOK_ALLOWED_ORIGINS=http://santa:3000 and WEBHOOK_TIMEOUT >=60s are merged in Backups/compose.yaml but absent from the running container — they apply at the owner's manual redeploy (timeout measured then); auth: Authorization: Bearer <SNAPSHOT_HOOK_TOKEN> from secret/santa/prod/backup (field hook_secret), fail-closed when unset; the endpoint db.backup()s with fsync + atomic rename, gated on PRAGMA integrity_check; owner decision 2026-12-20: block the public Caddy path first — merged as deployments PR #12 and live since 2026-12-20 (see the public-path block detail item); the public Caddy fallback is not approved; token and header injection stay out of every repository and PR (secret staging open); cold-copy: a failed post-backup start hook leaves the app stopped — zerobyte warns, the alert closes once the container is verified running"
+        },
+        {
+          "name": "public-path block (deployments PR #12)",
+          "status": "current",
+          "reference": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "ReverseProxy/Caddyfile"
+          },
+          "note": "deployments PR #12 merged 2026-12-20T10:20:52Z as 100703564d03158919a1c4799800e6a562c3b34c (approved head 7b3a5e00b82ee028e4d85e08d0a0413e6010b53b); a default redeploy left the container unchanged, then the owner-approved forceRecreate redeploy created reverse_proxy_caddy dfdf45a2… (full id in docs/backup-procedure.md) at 2026-12-20T10:42:44Z — all three services running again at 10:43Z, the HTTP/2 error not preventing recreation. Live probes: public prod and staging return empty 404s for /api/v1/backup/snapshot and its query variant; prod / and /api/health return 200; /api/v1/backup/snapshotX reaches the app and returns 401 (24 bytes); staging's other routes return 502 (santa-staging absent) while the exact hook path is blocked first. Internal zerobyte → santa stays allowed: direct http://santa:3000/ returns 200 from zerobyte, the hook returns 401 because secret-santa PR #66 is not live. Backup redeployPolicy remains never; the running zerobyte still has no santa mount and no WEBHOOK_* env."
         },
         {
           "name": "apply precondition (Backup auto-sync)",
           "status": "planned",
-          "note": "the merge-time-apply risk is RESOLVED and the merge behaved as designed — no container redeploy and no provisioning apply, while the automatic file sync did run and updated the project files: the coordinator changed only the Backup sync's redeployPolicy from running to never at 2026-12-20T00:42Z (owner decision, sync id 22dede6a-b271-4f27-a422-fc5664c7f876); the PRs merged at 2026-12-20T00:47:49Z — 00:49Z: policy held, lastSyncCommit still the pre-merge 462863c1b4be94c22665c18f5c95a1e71ecf1279; 00:52:34Z: the file sync completed (advanced to the merged 3246959f0fd6b447988ae209736902f074791946), no redeploy, container unchanged — the merged files sit in the project directory while the zerobyte provisioning applies only after a separate explicit owner manual redeploy; re-read 10:10Z: policy still never, project running, lastSyncCommit advanced to d57773914ce21bb5cdb7ad6dddaedcf2ae70921f (main as of the 08:03:52Z revert, incl. docs PR #11 of 00:55:05Z), no redeploy, container unchanged"
+          "note": "the merge-time-apply risk is RESOLVED — the merge caused no container redeploy and no provisioning apply, while the automatic file sync did run and updated the project files: the coordinator changed only the Backup sync's redeployPolicy from running to never at 2026-12-20T00:42Z (owner decision, sync id 22dede6a-b271-4f27-a422-fc5664c7f876); the PRs merged at 00:47:49Z — 00:49Z: policy held, lastSyncCommit still the pre-merge 462863c1…; 00:52:34Z: the file sync completed (advanced to the merged 3246959f0…), no redeploy, container unchanged — the merged files sit in the project directory while the zerobyte provisioning applies only after a separate explicit owner manual redeploy; re-read 10:10Z: policy still never, project running, lastSyncCommit advanced to d57773914… (incl. docs PR #11), no redeploy, container unchanged; re-read after the reverse-proxy recreation (10:42:44Z): still never, running, no santa mount or WEBHOOK_* env — the santa provisioning stays unapplied"
         },
         {
           "name": "freshness reporting and alerting",
@@ -728,19 +742,19 @@
         "kind": "repo",
         "label": "deployment desired state",
         "location": "nyancol/selfhosted-deployments",
-        "detail": "OpenBao/openbao/apps/santa (policies, AppRoles, JWT role, import mapping, bootstrap), ReverseProxy/Caddyfile, Backups, Lgtm (origin/main)"
+        "detail": "OpenBao/openbao/apps/santa (policies, AppRoles, JWT role, import mapping, bootstrap), ReverseProxy/Caddyfile (origin/main carries the merged public-path 404 block for the santa hook path, live since 2026-12-20), Backups, Lgtm (origin/main)"
       },
       {
         "kind": "api",
         "label": "Arcane GitOps syncs and project runtime",
         "location": "arcane.patates.club",
-        "detail": "read-only, v3.3.1; no mutation. 00:40Z: Backup sync 22dede6a… redeployPolicy running, lastSyncCommit 462863c1b4be94c22665c18f5c95a1e71ecf1279. 00:42Z: policy → never, project running. 00:49Z: policy still never, commit unchanged. 00:52:34Z: file sync completed — lastSyncCommit the merged 3246959f0…, success, no redeploy. 10:10Z: policy still never, project running, lastSyncCommit d57773914ce21bb5cdb7ad6dddaedcf2ae70921f (main as of the 08:03:52Z revert, incl. docs PR #11), no redeploy"
+        "detail": "read-only, v3.3.1; no mutation. 00:40Z: Backup sync 22dede6a… redeployPolicy running, lastSyncCommit 462863c1… (digests in docs/backup-procedure.md). 00:42Z: policy → never, running. 00:52:34Z: file sync completed — lastSyncCommit the merged 3246959f0…, no redeploy. 10:10Z: still never, running, lastSyncCommit d57773914… (incl. docs PR #11). After the reverse-proxy forceRecreate redeploy (10:42:44Z, three services running 10:43Z): Backup sync still never, running — the santa provisioning stays unapplied"
       },
       {
         "kind": "api",
         "label": "GitHub merge records",
         "location": "github.com (read-only)",
-        "detail": "app-factory PR #4 (head df8bf6e…, merge commit cc967de7…) merged 2026-12-20T00:47:49Z; deployments PR #10 (head 3dd2442e…) merged then as merge commit 3246959f0fd6b447988ae209736902f074791946; deployments PR #11 (post-merge docs, head cec06764…) merged 2026-12-20T00:55:05Z as 69111a24ee9aff0bd1ee9f92fc8098d0c9ee3616; app-factory uses sha256 OIDs (64-hex, rejected as secret-like) so its full digests live in docs/backup-procedure.md; the santa entries are merged desired state, not applied to zerobyte"
+        "detail": "app-factory PR #4 (head df8bf6e…) merged 2026-12-20T00:47:49Z as cc967de7…; deployments PR #10 merged then as 3246959f0fd6b447988ae209736902f074791946; PR #11 (docs) merged 00:55:05Z as 69111a24…; PR #12 (ReverseProxy public-path block, head 7b3a5e00b82ee028e4d85e08d0a0413e6010b53b) merged 10:20:52Z as 100703564d03158919a1c4799800e6a562c3b34c; app-factory uses sha256 OIDs (64-hex, rejected as secret-like) — full digests in docs/backup-procedure.md; the santa zerobyte entries (PR #10) are merged, not applied"
       },
       {
         "kind": "api",
@@ -770,13 +784,19 @@
         "kind": "live_config",
         "label": "zerobyte and santa container mounts",
         "location": "docker inspect (read-only) on the homelab host",
-        "detail": "zerobyte mounts only the Caddy/Immich/LGTM/Places/Pocket-ID/VaultWarden data paths plus the provisioning file; santa mounts secret-santa_secret-santa-data rw at /data and the playlist host dir ro at /data/playlist. Post-merge: same container (created 2026-12-19T18:51:26Z), no recreate, no santa path; the provisioning file gained the santa entries at the 00:52:34Z sync — no reload. 10:10Z: still that container, running, unchanged mounts (no santa path); env still without the webhook vars; santa unchanged"
+        "detail": "zerobyte mounts only the Caddy/Immich/LGTM/Places/Pocket-ID/VaultWarden data paths plus the provisioning file; santa mounts secret-santa_secret-santa-data rw at /data and the playlist host dir ro at /data/playlist. Post-merge re-reads (00:49Z, 10:10Z): same container (created 2026-12-19T18:51:26Z), running, unchanged mounts, no santa path. After the reverse-proxy recreation (10:42:44Z): the running zerobyte still mounts no santa path and no WEBHOOK_* env"
       },
       {
         "kind": "endpoint",
         "label": "prod health",
         "location": "https://santa.patates.club/api/health",
         "detail": "HTTP 200, status ok, db ok, version 0.15.0 (verified 2026-12-19)"
+      },
+      {
+        "kind": "endpoint",
+        "label": "public and internal hook-path probes after the block",
+        "location": "https://santa.patates.club, https://santa-staging.patates.club, http://santa:3000 (from the zerobyte container)",
+        "detail": "read-only probes 2026-12-20 after the reverse_proxy_caddy recreation (10:42:44Z): public prod and staging return empty 404s for /api/v1/backup/snapshot and its query variant; prod / and /api/health return 200; /api/v1/backup/snapshotX reaches the app and returns 401 (24 bytes); staging's other routes return 502 (santa-staging absent) with the exact hook path blocked first; direct internal http://santa:3000/ returns 200 from zerobyte and the hook returns 401 (secret-santa PR #66 is not live)"
       },
       {
         "kind": "api",
