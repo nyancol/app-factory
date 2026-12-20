@@ -320,31 +320,32 @@ optional 6-hour peak-season cadence needs a correspondingly shorter one
 happens the whole `operations.backup` block stays `gap`, whatever the
 runbooks say.
 
-**Alerting and freshness automation (concrete, owner decisions pending).**
+**Alerting and freshness automation (the alert channel is live; the
+separate probe is deferred by owner decision).**
 
 - *Run failures:* zerobyte routes per-schedule `failure` and `warning` events
-  to a notification destination. The only destination on this instance is a
-  Discord webhook that is currently in error state (DNS lookup failure for
-  discord.com, last checked 2026-12-18) — the alert channel is broken until
-  the owner repairs it or replaces it (self-hosted ntfy/Gotify, generic
-  webhook, SMTP). No new schedule should rely on it before that fix.
+  to a notification destination. Santa's destination is the kept Discord
+  webhook (id 1): its 2026-12-18 DNS failure recovered, the approved test
+  returned HTTP 200 with read-back `status=healthy`, and the santa schedule
+  is assigned for warning+failure only — the live alert channel for run
+  outcomes.
 - *Silence (the freshness threshold):* run-failure alerts do not catch a
   stopped zerobyte or a paused schedule — no run, no failure event. The
-  freshness rule therefore needs an external probe on its own standing
-  credential. The no-zerobyte-API option comes first: **read-only restic
-  access** (restic `snapshots`/`check` inside the zerobyte container, with
-  the repository password held outside OpenBao — the append-only posture of
-  the REST server is the owner's to confirm); this needs no zerobyte API key at
-  all. A **dedicated zerobyte API read-only key with an expiry, stored via
-  the `secret/tooling/` pattern and rotated** on the owner's cadence applies
+  separate Santa freshness probe is **deferred by owner decision**, so no
+  external probe runs; if the owner revives it, the no-zerobyte-API option
+  comes first: **read-only restic access** (restic `snapshots`/`check`
+  inside the zerobyte container, with the repository password held outside
+  OpenBao — the append-only posture of the REST server is the owner's to
+  confirm); this needs no zerobyte API key at all. A **dedicated zerobyte
+  API read-only key with an expiry, stored via the `secret/tooling/` pattern
+  and rotated** on the owner's cadence applies
   only if the owner chooses API-based probing (it is not the step-4 setup
   key, which is revoked and removed when the rollout ends). The concrete
-  probe, matching platform practice: a daily job in the homelab's ofelia
-  scheduler (`JobScheduler`, which already runs a nightly restic integrity
-  check inside the zerobyte container) reads the newest santa snapshot and
-  alerts when it is older than the cadence-aware threshold (26 h nightly,
-  roughly 7 h at the 6-hour cadence) or missing, through the same Discord
-  destination — whose santa test and assignment are live.
+  probe design is on record but **nothing runs**: the homelab's
+  JobScheduler Arcane project is stopped and no ofelia container exists, so
+  there is no running Santa freshness probe and no JobScheduler/ofelia
+  dependency — the owner deferred the separate 26-hour probe, and the live
+  part today is only the Discord warning/failure assignment.
 
 **Keep it fresh: recurring reporting.** The freshness rule is a standing
 check, not a one-time gate. The app's runbook defines the cadence (santa's
@@ -352,8 +353,9 @@ ops-data skill: check before any rollback, in the weekly reliability report,
 or whenever asked); the report states the newest snapshot's age, the
 schedule's last status and any error — counts and verdicts only, never row
 contents. The reporting itself only starts once coverage exists — for
-santa that condition is now met (coverage is current); the notification
-test/assignment and the freshness-probe design still await owner approval.
+santa that condition is met (coverage is current); the notification
+test/assignment are live, and the freshness probe remains deferred by
+owner decision.
 
 ## 7. Verify restores, not just backups
 
@@ -421,7 +423,7 @@ makes them reviewable without implying they exist.
 | Snapshot consistency method (snapshot endpoint/script, integrity check) | the application repository | proposed by PR in the app repository |
 | Read-only mounts + provisioned repository/volume (desired state) | `nyancol/selfhosted-deployments` | `Backups/compose.yaml` + `Backups/provisioning.json` (via PRs), applied by the manual Arcane sync + project redeploy/recreate |
 | Backup job: schedule, retention, webhooks, notification routing | the owner, in live zerobyte | zerobyte API via a short-lived OpenBao-held key (used for santa; the browser UI remains a valid manual option) — provisioning is file-unsupported for these |
-| Freshness probe and alert channel | the owner | ofelia job (JobScheduler) + the kept Discord destination (id 1, warning/failure assigned) |
+| Freshness probe and alert channel | the owner | the kept Discord destination (id 1, warning/failure assigned); the separate freshness probe is deferred by owner decision — no ofelia job scheduled |
 | Restore runbook | the application repository | `.agents/skills/ops-data/SKILL.md` (santa) |
 | Procedure template and manifest record | `nyancol/app-factory` (this repository) | `docs/backup-procedure.md`, `apps/<slug>/app.json` |
 
@@ -650,11 +652,16 @@ the files if they are ever lost).
    Discord), and the assignment PUT returned 200 with GET verifying Santa
    scheduleId 7 / destinationId 1 — notifyOnStart=false,
    notifyOnSuccess=false (start/success intentionally silent),
-   notifyOnWarning=true, notifyOnFailure=true. Selfhosted PR #17 merged
-   11:29:17Z as `ec26419eaacd743404d234c2fd483a71508f3636`. The job's
-   warning/failure outcomes now alert through this destination. For
-   cold-copy hooks, a failed post-backup start hook stays an alert the
+   notifyOnWarning=true, notifyOnFailure=true, verified by selfhosted
+   PR #17 merged 11:29:17Z as `ec26419eaacd743404d234c2fd483a71508f3636`.
+   The job's warning/failure outcomes now alert through this destination.
+   For cold-copy hooks, a failed post-backup start hook stays an alert the
    on-call closes only after the container is verified running again.
+   **Freshness probe — deferred by owner decision:** the separate 26-hour
+   probe was deferred, so it is not running, not approved, and not planned
+   implementation; its design would first use a no-zerobyte-API option
+   (read-only restic access with the repository password held outside
+   OpenBao), separate from the OpenBao platform monitoring decision.
 
 **Still open (explicitly open after the rollout — owner approval/order
 required):**
