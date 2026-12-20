@@ -24,9 +24,9 @@
         "redeploy_policy": "never",
         "sync_interval_minutes": 5,
         "auto_sync": true,
-        "pull_image_after_sync": true,
+        "pull_image_after_sync": false,
         "redeploy_after_sync": false,
-        "evidence": "Arcane v3.3.1 read on 2026-12-19: GET /api/agents/0/gitops/syncs + GET /api/agents/0/projects/{id}/runtime; the live OpenAPI spec defines syncInterval in minutes (5 here); re-read 2026-12-20: after secret-santa PR #66 merged, the automatic redeploy ran at 10:44:59Z (current app container), then the coordinator set redeployPolicy=never (owner files-only choice) and Arcane normalized redeployAfterSync=false — pullImageAfterSync stays true"
+        "evidence": "Arcane v3.3.1 read on 2026-12-19: GET /api/agents/0/gitops/syncs + GET /api/agents/0/projects/{id}/runtime; the live OpenAPI spec defines syncInterval in minutes (5 here); re-read 2026-12-20: after secret-santa PR #66 merged, the automatic redeploy ran at 10:44:59Z (current app container), then the coordinator set redeployPolicy=never (owner files-only choice) and Arcane normalized redeployAfterSync=false; pullImageAfterSync followed to false after the approved Santa redeploy"
       }
     }
   },
@@ -322,7 +322,7 @@
           "observed_status": "running",
           "observed_health": "healthy",
           "sync_commit": "56e0d82ec87a323de28d1c50ccffa9b0c3de057b",
-          "evidence": "Arcane GET /api/agents/0/projects/{id}/runtime on 2026-12-19; the synced commit equals the repository main HEAD (release 0.15.0, commit 64654a0efd3c39660656a0a124e85cdc64982880). 2026-12-20: after secret-santa PR #66 merged (10:44:21Z) the automatic redeploy at 10:44:59Z recreated the app container on main 56e0d82e…; /api/health answers 200 (SNAPSHOT_HOOK_TOKEN unset — the snapshot endpoint fails closed with 404)"
+          "evidence": "Arcane GET /api/agents/0/projects/{id}/runtime on 2026-12-19; the synced commit equals the repository main HEAD (release 0.15.0, commit 64654a0efd3c39660656a0a124e85cdc64982880). 2026-12-20: after secret-santa PR #66 merged (10:44:21Z) the automatic redeploy at 10:44:59Z recreated the app container on main 56e0d82e…; /api/health answers 200; the approved post-staging redeploy completed and the enabled snapshot endpoint produced a 450560-byte test snapshot"
         },
         "note": "prod is built from source at deploy time (image secret-santa:latest) and publishes no host port; the Arcane environment holds only the OpenBao bootstrap pair plus structural values — every secret-bearing value is fetched at boot by the entrypoint"
       },
@@ -522,7 +522,7 @@
     },
     "backup": {
       "status": "gap",
-      "note": "no Secret Santa backup exists in zerobyte today (re-verified read-only 2026-12-20 against fresh consistent copies of the zerobyte database and live mounts; re-reads 00:49Z and 10:10Z (same container, unchanged mounts, no redeploy); the 10:42:44Z reverse-proxy recreation — still no santa mount, no WEBHOOK_* env, Backup redeployPolicy never; the 10:44:59Z PR #66 auto redeploy: the snapshot endpoint is live but disabled (SNAPSHOT_HOOK_TOKEN unset, 404), no hook secret, job, schedule, snapshot or rehearsal exists): no santa repository, volume, schedule or task row exists and the secret-santa_secret-santa-data volume is not mounted into zerobyte — the merges themselves (deployments PR #10, app-factory PR #4, 2026-12-20T00:47:49Z) created no backup, job, schedule, secret or restore evidence; the nightly prod snapshot in the ops-data runbook is stale, not live coverage; the coverage, schedule, retention and restore values below are the designed procedure and flip to current only after a fresh snapshot proves them",
+      "note": "no Secret Santa backup exists in zerobyte today (re-verified read-only 2026-12-20 on fresh consistent copies of the zerobyte database and live mounts; re-reads 00:49Z/10:10Z and the 10:42:44Z reverse-proxy recreation — same container, unchanged mounts, no redeploy, no santa mount, no WEBHOOK_* env; the PR #66 auto redeploy (10:44:59Z) and the approved Santa redeploy enabled the endpoint — tokens staged (version 1, expiry 2027-01-19T10:48:25Z), internal tests no-auth 401, wrong token 403, staged token 200 — status ok, integrity ok, snapshot 450560 bytes; public 404 with zero bytes; no zerobyte apply, job, schedule, rehearsal or monitoring approved or performed): no santa repository, volume, schedule or task row exists, the santa data volume is not mounted into zerobyte, and the merges themselves (2026-12-20T00:47:49Z) created no backup, job, schedule, secret or restore evidence; the runbook's nightly prod snapshot is stale; the values below are designed, flipping to current only after a fresh zerobyte snapshot",
       "evidence": [
         {
           "repository": "nyancol/app-factory",
@@ -638,12 +638,12 @@
         {
           "name": "consistency method",
           "status": "planned",
-          "note": "selected by the owner on 2026-12-20: the app-consistent snapshot file (better-sqlite3 db.backup() or VACUUM INTO, atomic rename, PRAGMA integrity_check gate, triggered by zerobyte's fail-closed pre-backup webhook — the endpoint is on main now: secret-santa PR #66 merged 2026-12-20T10:44:21Z as 56e0d82ec87a323de28d1c50ccffa9b0c3de057b and the automatic Arcane redeploy at 10:44:59Z put it in the running container; SNAPSHOT_HOOK_TOKEN is unset, so it fails closed with 404 on the internal and public paths); it stays planned until a real snapshot and rehearsal verify it; until then the only consistent option is an owner-approved cold-copy window, which zerobyte's own docs call a blunt strategy; the places schedule uses the live-file pattern and carries the same limitation — its migration is a separate owner-owned follow-up"
+          "note": "selected by the owner on 2026-12-20: the app-consistent snapshot file (better-sqlite3 db.backup() or VACUUM INTO, atomic rename, PRAGMA integrity_check gate, triggered by zerobyte's fail-closed pre-backup webhook — the endpoint is on main now: secret-santa PR #66 merged 2026-12-20T10:44:21Z as 56e0d82ec87a323de28d1c50ccffa9b0c3de057b and the automatic Arcane redeploy at 10:44:59Z put it in the running container; tokens are staged (version 1, expiry 2027-01-19T10:48:25Z) and the enabled endpoint passed its internal tests — a 450560-byte test snapshot with integrity_check ok); it stays planned until a real snapshot and rehearsal verify it; until then the only consistent option is an owner-approved cold-copy window, which zerobyte's own docs call a blunt strategy; the places schedule uses the live-file pattern and carries the same limitation — its migration is a separate owner-owned follow-up"
         },
         {
           "name": "webhook integration contract",
           "status": "planned",
-          "note": "zerobyte POSTs the pre-backup hook internally to http://santa:3000/api/v1/backup/snapshot; WEBHOOK_ALLOWED_ORIGINS=http://santa:3000 and WEBHOOK_TIMEOUT >=60s are merged in Backups/compose.yaml but absent from the running container — they apply at the owner's manual redeploy (timeout measured then); auth: Bearer <SNAPSHOT_HOOK_TOKEN> from secret/santa/prod/backup (hook_secret), fail-closed when unset — unset today: the endpoint (live via the PR #66 merge and the 10:44:59Z auto redeploy) returns 404 on both paths until the token is staged; it db.backup()s with fsync + atomic rename, gated on PRAGMA integrity_check; owner decision 2026-12-20: block the public Caddy path first — merged (deployments PR #12) and live (see that detail item); the public Caddy fallback is not approved; token and header injection stay out of every repository and PR (secret staging open); cold-copy: a failed post-backup start hook leaves the app stopped — zerobyte warns, the alert closes once the container is verified running"
+          "note": "zerobyte POSTs the pre-backup hook to http://santa:3000/api/v1/backup/snapshot; WEBHOOK_ALLOWED_ORIGINS=http://santa:3000 and WEBHOOK_TIMEOUT >=60s are merged in Backups/compose.yaml but absent from the running container — they apply at the owner's manual redeploy; auth: Bearer <SNAPSHOT_HOOK_TOKEN> from secret/santa/prod/backup (hook_secret), fail-closed when unset — enabled: prod/preprod tokens staged (version 1, expiry 2027-01-19T10:48:25Z), the approved Santa redeploy completed, internal tests passed (no-auth 401, wrong token 403, staged token 200 — status ok, integrity ok; snapshot 450560 bytes, integrity ok, no temp files); public 404s with zero bytes; owner decision 2026-12-20: block the public Caddy path first — merged and live (see that detail item); the public fallback is not approved; token and header injection stay out of every repository and PR (secret staging open); cold-copy: a failed post-backup start hook leaves the app stopped — zerobyte warns, the alert closes once the container runs"
         },
         {
           "name": "public-path block (deployments PR #12)",
@@ -652,7 +652,7 @@
             "repository": "nyancol/selfhosted-deployments",
             "path": "ReverseProxy/Caddyfile"
           },
-          "note": "deployments PR #12 merged 2026-12-20T10:20:52Z as 100703564d03158919a1c4799800e6a562c3b34c (approved head 7b3a5e00b82ee028e4d85e08d0a0413e6010b53b); a default redeploy left it unchanged, then the owner-approved forceRecreate redeploy created reverse_proxy_caddy dfdf45a2… (full id in docs/backup-procedure.md) at 10:42:44Z — all three services running 10:43Z, HTTP/2 error not preventing it. Probes after that: public prod and staging empty-404 the hook path and its query variant; prod / and /api/health 200; /api/v1/backup/snapshotX reaches the app (401, 24 bytes); staging's other routes 502 (santa-staging absent) — the hook path blocked first. Update after secret-santa PR #66 merged (10:44:21Z) and the 10:44:59Z auto redeploy: the hook endpoint is live and fails closed — SNAPSHOT_HOOK_TOKEN unset returns 404 on the internal and public paths; app root/health 200, direct http://santa:3000/ from zerobyte allowed. Backup redeployPolicy stays never; the running zerobyte has no santa mount and no WEBHOOK_* env"
+          "note": "deployments PR #12 merged 2026-12-20T10:20:52Z as 100703564d03158919a1c4799800e6a562c3b34c (approved head 7b3a5e00b82ee028e4d85e08d0a0413e6010b53b); a default redeploy left it unchanged, then the owner-approved forceRecreate redeploy created reverse_proxy_caddy dfdf45a2… (full id in docs/backup-procedure.md) at 10:42:44Z — all three services running 10:43Z, HTTP/2 error not preventing it. Probes after that: public prod and staging empty-404 the hook path and its query variant; prod / and /api/health 200; /api/v1/backup/snapshotX reaches the app (401, 24 bytes); staging's other routes 502 (santa-staging absent) — the hook path blocked first. Update after secret-santa PR #66 merged (10:44:21Z) and the 10:44:59Z auto redeploy: the hook endpoint is live and now enabled (tokens staged, internal tests 401/403/200, snapshot 450560 bytes) while the public path still 404s with zero bytes — the Caddy block holds. Backup redeployPolicy stays never; the running zerobyte has no santa mount and no WEBHOOK_* env"
         },
         {
           "name": "apply precondition (Backup auto-sync)",
@@ -760,7 +760,7 @@
         "kind": "api",
         "label": "secret-santa snapshot-endpoint PR status",
         "location": "github.com (read-only)",
-        "detail": "PR #66 (branch feat/backup-snapshot-endpoint, head 48133aeb4d11c2e52d7253e97a786f638be5ec54, CI typecheck/test/build, npm audit, secret scan, Dockerfile builds and Semgrep SAST green; the coordinator reproduced its 43 focused tests) MERGED 2026-12-20T10:44:21Z as 56e0d82ec87a323de28d1c50ccffa9b0c3de057b: the snapshot endpoint is on main and live in the running santa container after the 10:44:59Z auto redeploy — SNAPSHOT_HOOK_TOKEN unset, so it fails closed (404)"
+        "detail": "PR #66 (branch feat/backup-snapshot-endpoint, head 48133aeb4d11c2e52d7253e97a786f638be5ec54, CI typecheck/test/build, npm audit, secret scan, Dockerfile builds and Semgrep SAST green; the coordinator reproduced its 43 focused tests) MERGED 2026-12-20T10:44:21Z as 56e0d82ec87a323de28d1c50ccffa9b0c3de057b: the snapshot endpoint is on main and live in the running santa container after the 10:44:59Z auto redeploy — enabled after token staging, its internal tests passing"
       },
       {
         "kind": "api",
@@ -796,7 +796,7 @@
         "kind": "endpoint",
         "label": "public and internal hook-path probes after the block",
         "location": "https://santa.patates.club, https://santa-staging.patates.club, http://santa:3000 (from the zerobyte container)",
-        "detail": "probes 2026-12-20: after the reverse_proxy_caddy recreation (10:42:44Z) public prod/staging empty-404 the hook path and query variant, prod / and /api/health 200, /snapshotX reaches the app (401, 24 bytes), staging's other routes 502 (santa-staging absent) — hook path blocked first; after the PR #66 merge (10:44:21Z) and 10:44:59Z auto redeploy with SNAPSHOT_HOOK_TOKEN unset, the hook 404s on the internal and public paths (fail-closed), app root/health 200"
+        "detail": "probes 2026-12-20: after the reverse_proxy_caddy recreation (10:42:44Z) public prod/staging empty-404 the hook path and query variant, prod / and /api/health 200, /snapshotX reaches the app (401, 24 bytes), staging's other routes 502 (santa-staging absent) — hook path blocked first; after the PR #66 merge (10:44:21Z) and the auto redeploy the hook was live but disabled, then enabled with the staged tokens — internal tests no-auth 401, wrong token 403, staged token 200, public 404 with zero bytes"
       },
       {
         "kind": "api",
@@ -820,7 +820,7 @@
         "kind": "api",
         "label": "Santa auto-redeploy and redeployPolicy change",
         "location": "arcane.patates.club",
-        "detail": "read-only, v3.3.1: after secret-santa PR #66 merged (10:44:21Z), Arcane automatically redeployed Santa at 10:44:59Z — the current app container; the coordinator then set the Secret Santa sync's redeployPolicy=never (owner files-only choice) and Arcane normalized redeployAfterSync=false while pullImageAfterSync stays true"
+        "detail": "read-only, v3.3.1: after secret-santa PR #66 merged (10:44:21Z), Arcane automatically redeployed Santa at 10:44:59Z — the current app container; the coordinator then set the Secret Santa sync's redeployPolicy=never (owner files-only choice) and Arcane normalized redeployAfterSync=false; pullImageAfterSync followed to false after the approved Santa redeploy completed with tokens staged"
       }
     ]
   }
