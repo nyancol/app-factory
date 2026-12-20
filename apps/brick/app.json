@@ -516,8 +516,8 @@
         },
         {
           "repository": "nyancol/selfhosted-deployments",
-          "path": "brick-tracker/MIGRATION.md",
-          "note": "the bind→volume migration runbook of record, status EXECUTED (2026-12-20 ~18:26–18:34 CET on explicit owner order, item 59)"
+          "path": "Backups/PROVISIONING.md",
+          "note": "the bind→volume migration execution record (Backups 'Brick migration executed' block), status EXECUTED (2026-12-20 ~18:26–18:34 CET on explicit owner order, item 59)"
         },
         {
           "repository": "nyancol/selfhosted-deployments",
@@ -543,7 +543,7 @@
           "evidence": [
             {
               "repository": "nyancol/selfhosted-deployments",
-              "path": "brick-tracker/MIGRATION.md",
+              "path": "Backups/PROVISIONING.md",
               "note": "the fresh-snapshot read 2026-12-20: two manual zerobyte runs succeeded (task 01a29497-158d-77a6-a4cf-7a4388827da5 and one more) and restic snapshot c4604f20 holds the full include set"
             }
           ]
@@ -560,7 +560,7 @@
           "evidence": [
             {
               "repository": "nyancol/selfhosted-deployments",
-              "path": "brick-tracker/MIGRATION.md",
+              "path": "Backups/PROVISIONING.md",
               "note": "the fresh-snapshot read 2026-12-20: snapshot c4604f20 holds exactly [/brick-data/brick-snapshot.db, /brick-data/uploads] — the uploads files ride along with the snapshot"
             }
           ]
@@ -596,7 +596,7 @@
         "evidence": [
           {
             "repository": "nyancol/selfhosted-deployments",
-            "path": "brick-tracker/MIGRATION.md",
+            "path": "Backups/PROVISIONING.md",
             "note": "the live-scheduler read 2026-12-20: job Q7JB_7F3 (id 9, brick-backup-to-pi) enabled with cron 40 03 * * * Europe/Paris verified in zerobyte"
           }
         ]
@@ -609,7 +609,7 @@
         "evidence": [
           {
             "repository": "nyancol/selfhosted-deployments",
-            "path": "brick-tracker/MIGRATION.md",
+            "path": "Backups/PROVISIONING.md",
             "note": "the live-scheduler read 2026-12-20: job Q7JB_7F3 retentionPolicy keepLast 10 with maxRetries 2/retryDelay 15 verified in zerobyte"
           }
         ]
@@ -626,7 +626,7 @@
         "evidence": [
           {
             "repository": "nyancol/selfhosted-deployments",
-            "path": "brick-tracker/MIGRATION.md",
+            "path": "Backups/PROVISIONING.md",
             "note": "the 2026-12-20 scratch restore rehearsal record: restored tree exactly brick-snapshot.db + 3 uploads files, integrity_check ok, row counts identical on all 8 tables, scratch resources removed"
           }
         ]
@@ -637,9 +637,9 @@
           "status": "current",
           "reference": {
             "repository": "nyancol/selfhosted-deployments",
-            "path": "brick-tracker/MIGRATION.md"
+            "path": "Backups/PROVISIONING.md"
           },
-          "note": "prod data lives on the external named volume brick-tracker_brick-tracker-data mounted at /app/data (covers brick.db WAL-mode DB plus uploads/); the one-time bind→volume migration was executed 2026-12-20 ~18:26–18:34 CET on explicit owner order (item 59): checksum-verified copy, PRAGMA integrity_check ok, identical row counts on all 8 tables, container recreated on the volume, healthz 200, old bind dir quarantined in place; canonical compose: nyancol/Brick-Master-Tracker compose.yaml (PR #22, merged c89178b) — the selfhosted-deployments compose mirror was removed per the owner's ruling (each app repo owns its compose, santa/places pattern); migration runbook of record: selfhosted-deployments brick-tracker/MIGRATION.md (status EXECUTED)"
+          "note": "prod data lives on the external named volume brick-tracker_brick-tracker-data mounted at /app/data (covers brick.db WAL-mode DB plus uploads/); the one-time bind→volume migration was executed 2026-12-20 ~18:26–18:34 CET on explicit owner order (item 59): checksum-verified copy, PRAGMA integrity_check ok, identical row counts on all 8 tables, container recreated on the volume, healthz 200, old bind dir quarantined in place; canonical compose: nyancol/Brick-Master-Tracker compose.yaml (PR #22, merged c89178b) — the selfhosted-deployments compose mirror was removed per the owner's ruling (each app repo owns its compose, santa/places pattern); migration execution record: selfhosted-deployments Backups/PROVISIONING.md (Brick migration executed)"
         },
         {
           "name": "consistency method",

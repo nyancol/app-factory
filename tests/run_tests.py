@@ -575,7 +575,7 @@ class ValidatorTests(unittest.TestCase):
         self.assertIn("18:26–18:34 CET", placement["note"])
         self.assertIn("PRAGMA integrity_check ok", placement["note"])
         self.assertIn("PR #22, merged c89178b", placement["note"])
-        self.assertIn("brick-tracker/MIGRATION.md", placement["note"])
+        self.assertIn("Backups/PROVISIONING.md", placement["note"])
         consistency = detail["consistency method"]
         self.assertEqual(consistency["status"], "current")
         self.assertIn("PR #23, merged 47db2ff", consistency["note"])
