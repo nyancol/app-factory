@@ -1,0 +1,95 @@
+# Base compose file — production defaults, variable names mirror .env.example
+# and the OpenBao-managed environment. Production is deployed by Arcane
+# GitOps (sync + redeploy from the app repository's main branch); the
+# Arcane-managed env holds only the OpenBao bootstrap (BAO_ROLE_ID +
+# BAO_SECRET_ID, plain env values) plus structural overrides — every app
+# secret is fetched at boot by docker/prod-entrypoint.mjs from
+# secret/<app>/prod/* via the AppRole. Secret-bearing values therefore MUST
+# NOT be referenced here.
+#
+# Behind the reverse proxy the service attaches to the shared proxy network
+# (create once on the host: docker network create caddy_public; local runs
+# without a proxy still work as long as the network exists).
+
+name: hello
+
+# The service key MUST NOT equal the container_name (`hello`): Compose
+# registers the service key as a DNS alias on every attached network —
+# including the shared external `caddy_public` — and a same-named preprod
+# project would collide with prod (the secret-santa lesson: prod and staging
+# both answered to one name on caddy_public and Caddy round-robined them).
+# Proxy routing targets container names only: `hello:<port>` (prod),
+# `<slug>-staging:<port>` (preprod) — never the service alias `hello-app`.
+services:
+  hello-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: hello:latest
+    container_name: hello
+    restart: unless-stopped
+    # Must exceed the app's shutdown drain (server.mjs GRACE_MS = 10s).
+    stop_grace_period: 15s
+    # No host ports: the reverse proxy reaches the container on the shared
+    # network. PORT is env-driven end to end — compose default 3000, the
+    # healthcheck reads it, Caddy's upstream and zerobyte's webhook origin
+    # must use whatever the prod env actually sets.
+    expose:
+      - "${PORT:-3000}"
+    environment:
+      NODE_ENV: "${NODE_ENV:-production}"
+      PORT: "${PORT:-3000}"
+      HOST: "${HOST:-0.0.0.0}"
+      DATABASE_PATH: "${DATABASE_PATH:-/data/app.db}"
+      SNAPSHOT_PATH: "${SNAPSHOT_PATH:-/data/app-backup.db}"
+      COOKIE_SECURE: "${COOKIE_SECURE:-true}"
+      OIDC_MODE: "${OIDC_MODE:-auto}"
+      # Secrets source of truth: OpenBao via the entrypoint (prod) or the
+      # local env (dev). Nothing secret-bearing is referenced here —
+      # SESSION_SECRET, OIDC_*, SNAPSHOT_HOOK_TOKEN all arrive from the vault
+      # at boot in prod.
+      # OpenBao bootstrap for the entrypoint (the ONLY secrets Arcane holds):
+      # role + secret IDs of the <app>-prod AppRole. Absent = the entrypoint
+      # passes through to the app untouched (the dev path).
+      BAO_ADDR: "${BAO_ADDR:-http://openbao:8200}"
+      BAO_ROLE_ID: "${BAO_ROLE_ID:-}"
+      BAO_SECRET_ID: "${BAO_SECRET_ID:-}"
+      VAULT_KV_MOUNT: "${VAULT_KV_MOUNT:-secret}"
+      VAULT_PREFIX: "${VAULT_PREFIX:-hello/prod}"
+    volumes:
+      - hello-data:/data
+    networks:
+      - default
+      - caddy
+      - openbao
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:'+(process.env.PORT||3000)+'/api/healthz').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+volumes:
+  hello-data:
+
+# Shared networks (created on the host outside this project):
+#   caddy        = caddy_public      — the reverse proxy reaches the app as
+#                                      http://hello:<PORT>; zerobyte shares
+#                                      this network, which is exactly why the
+#                                      backup webhook origin works without a
+#                                      second path.
+#   openbao      = openbao_default   — the boot loader reaches OpenBao as
+#                                      http://openbao:8200 (BAO_ADDR overrides).
+networks:
+  caddy:
+    name: caddy_public
+    external: true
+  openbao:
+    name: openbao_default
+    external: true

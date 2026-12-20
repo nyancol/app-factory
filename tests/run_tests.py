@@ -13,6 +13,8 @@ clean checkout: no network, no dependencies, no state.
 """
 
 import json
+import os
+import re
 import shutil
 import subprocess
 import sys
@@ -31,6 +33,10 @@ BRICK_MANIFEST = REPO_ROOT / "apps" / "brick" / "app.json"
 PLACES_MANIFEST = REPO_ROOT / "apps" / "places" / "app.json"
 REAL_MANIFESTS = [REAL_MANIFEST, BRICK_MANIFEST, PLACES_MANIFEST]
 APPS_DIR = REPO_ROOT / "apps"
+TEMPLATE_DIR = REPO_ROOT / "templates" / "node-hello"
+TEMPLATE_MANIFEST = TEMPLATE_DIR / "app.json"
+TEMPLATE_PAYLOAD = TEMPLATE_DIR / "app"
+SCAFFOLDER = TEMPLATE_DIR / "new-app.sh"
 FIXTURES_VALID = REPO_ROOT / "tests" / "fixtures" / "valid"
 FIXTURES_INVALID = REPO_ROOT / "tests" / "fixtures" / "invalid"
 
@@ -1063,6 +1069,147 @@ class ValidatorTests(unittest.TestCase):
         errors = []
         validator.semantic_checks(places, errors)
         self.assertEqual(errors, [])
+
+
+class TemplateTests(unittest.TestCase):
+    """The node-hello template ships a worked example manifest and the app
+    payload that instantiates into new apps; both must keep satisfying the
+    repository's own rules: the example manifest validates with the same
+    schema and semantic checks as the real manifests, the payload carries no
+    secret-like values, the scaffolder produces a validating manifest, and —
+    when Node is available — the template's own smoke suite still passes."""
+
+    def test_template_manifest_validates(self):
+        self.assertEqual(errors_for(TEMPLATE_MANIFEST), [])
+
+    def test_template_is_not_a_registered_application(self):
+        # apps/ stays pinned to exactly the three reference manifests; the
+        # template manifest lives under templates/, not apps/.
+        manifests = sorted(APPS_DIR.glob("*/app.json"))
+        self.assertEqual(
+            [path.parent.name for path in manifests],
+            ["brick", "places", "santa"],
+        )
+
+    def test_template_payload_files_exist(self):
+        required = [
+            "package.json",
+            "server.mjs",
+            "lib/log.mjs",
+            "lib/config.mjs",
+            "lib/db.mjs",
+            "lib/oidc.mjs",
+            "lib/backup.mjs",
+            "docker/prod-entrypoint.mjs",
+            "Dockerfile",
+            "compose.yaml",
+            ".env.example",
+            ".gitignore",
+            ".dockerignore",
+            ".github/workflows/ci.yml",
+            "test/smoke.test.mjs",
+            "README.md",
+        ]
+        for relative in required:
+            self.assertTrue((TEMPLATE_PAYLOAD / relative).is_file(), f"missing: {relative}")
+
+    def test_template_payload_carries_no_secret_like_values(self):
+        """The validator's own secret scan, applied to every payload file
+        except the test suite: test code carries obviously-dummy values by
+        design (the same posture as tests/fixtures in this repository), and
+        the manifest-oriented credential regex cannot distinguish a dummy
+        literal from an identifier in code."""
+        offenders = []
+        for path in sorted(TEMPLATE_PAYLOAD.rglob("*")):
+            if not path.is_file():
+                continue
+            relative = path.relative_to(REPO_ROOT)
+            if "test" in relative.parts and path.suffix == ".mjs":
+                continue
+            text = path.read_text(encoding="utf-8", errors="replace")
+            for label, pattern in validator.SECRET_PATTERNS:
+                if pattern.search(text):
+                    offenders.append(
+                        f"{relative}: secret-like value detected ({label})"
+                    )
+        self.assertEqual(offenders, [])
+
+    def test_env_example_carries_placeholders_only(self):
+        """Secret-bearing variables must stay empty in the committed contract;
+        only structural (non-secret) values may be filled in."""
+        secret_key = re.compile(r"SECRET|TOKEN|PASSWORD|PASSWD|PRIVATE_KEY|API_KEY|SECRET_ID", re.IGNORECASE)
+        seen_secret_vars = 0
+        for line in (TEMPLATE_PAYLOAD / ".env.example").read_text(encoding="utf-8").splitlines():
+            stripped = line.strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            match = re.fullmatch(r"([A-Za-z_][A-Za-z0-9_]*)=(.*)", stripped)
+            self.assertIsNotNone(match, f"not a KEY=VALUE line: {stripped!r}")
+            name, value = match.group(1), match.group(2)
+            if secret_key.search(name):
+                seen_secret_vars += 1
+                self.assertEqual(value, "", f"secret-bearing {name} must stay empty in .env.example")
+        self.assertGreaterEqual(seen_secret_vars, 3, "the contract should list its secret-bearing variables")
+
+    def test_scaffolder_produces_a_valid_manifest(self):
+        with tempfile.TemporaryDirectory(prefix="app-factory-scaffold-") as tmp:
+            factory = Path(tmp) / "factory"
+            (factory / "apps").mkdir(parents=True)
+            shutil.copytree(REPO_ROOT / "schemas", factory / "schemas")
+            target = Path(tmp) / "newapp"
+            env = dict(os.environ)
+            env["APP_FACTORY_ROOT"] = str(factory)
+            result = subprocess.run(
+                ["bash", str(SCAFFOLDER), "demo-app", str(target)],
+                capture_output=True,
+                text=True,
+                env=env,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertTrue((target / "server.mjs").is_file(), "payload copied")
+            self.assertTrue((target / ".github" / "workflows" / "ci.yml").is_file())
+            manifest_path = factory / "apps" / "demo-app" / "app.json"
+            self.assertTrue(manifest_path.is_file(), "manifest written into the factory checkout")
+            generated = json.loads(manifest_path.read_text(encoding="utf-8"))
+            self.assertEqual(generated["application"]["slug"], "demo-app")
+            self.assertEqual(
+                generated["$schema"], "../../../schemas/app-manifest.schema.json"
+            )
+            self.assertEqual(errors_for(manifest_path), [])
+            # the placeholder must not leak into the instantiated app — every
+            # 'hello' outside the protected template name is replaced
+            for path in sorted(target.rglob("*")):
+                if not path.is_file():
+                    continue
+                text = path.read_text(encoding="utf-8", errors="replace").replace(
+                    "node-hello", ""
+                )
+                self.assertNotIn(
+                    "hello",
+                    text.lower(),
+                    f"placeholder leaked into {path.relative_to(target)}",
+                )
+
+    def test_template_smoke_suite_passes(self):
+        """The smoke contract the onboarding checklist relies on: healthz
+        200, backup endpoint 401/403 without a token and 200 with one."""
+        if shutil.which("node") is None:
+            self.skipTest("node not installed (the template suite needs Node)")
+        result = subprocess.run(
+            ["node", "--test"],
+            cwd=TEMPLATE_PAYLOAD,
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+        self.assertEqual(
+            result.returncode, 0, f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}"
+        )
+        # healthz and the full 401/403/200 backup contract must be exercised
+        for marker in ("healthz answers 200", "no auth is 401", "wrong bearer token is 403"):
+            self.assertIn(marker, result.stdout, f"smoke suite must cover: {marker}")
 
 
 class SchemaTests(unittest.TestCase):

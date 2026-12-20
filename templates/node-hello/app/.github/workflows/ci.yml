@@ -1,0 +1,34 @@
+# Continuous integration for an app instantiated from the node-hello
+# template. Minimal on purpose (the template is dependency-free): the two
+# gates the platform needs from day one — the smoke suite and the Docker
+# build. Third-party actions are pinned by commit SHA (the platform
+# convention, same as the santa/brick/places workflows).
+#
+# When the app grows real dependencies, adopt the full santa-grade gate
+# (typecheck, lint, format check, coverage thresholds, npm audit at high or
+# worse, betterleaks full-history secret scan, Semgrep SAST) — copy the
+# shape from nyancol/secret-santa .github/workflows/ci.yml.
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 26.12.1
+      - run: node --test
+
+  docker-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+      - run: docker build -t hello:ci .

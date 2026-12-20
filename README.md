@@ -67,6 +67,15 @@ tests/
   run_tests.py                     self-test suite
   fixtures/valid/                  manifests that must pass
   fixtures/invalid/                manifests that must fail (one violation each)
+templates/
+  node-hello/                      reusable Node service template: a complete,
+                                   minimal hello-world app that already carries
+                                   the production qualities (healthz, OpenBao
+                                   boot loader, Pocket-ID OIDC skeleton, backup
+                                   snapshot contract, compliant container story)
+                                   plus an example manifest and an onboarding
+                                   checklist — starting a new app is
+                                   new-app.sh + the checklist
 ```
 
 ## Quick start
@@ -78,8 +87,14 @@ python3 tools/validate.py apps/brick/app.json
 python3 tools/validate.py apps/places/app.json
 
 # full self-test: all three real manifests, the minimal fixture, rejection
-# fixtures, clean-checkout repeatability (stdlib only, no network)
+# fixtures, clean-checkout repeatability (stdlib only, no network) — plus
+# the template checks (example manifest validation and, when Node is
+# available, the template's smoke suite)
 python3 tests/run_tests.py
+
+# start a NEW app from the template (then follow
+# templates/node-hello/ONBOARDING.md)
+bash templates/node-hello/new-app.sh <slug>
 ```
 
 Both commands are repeatable from a clean checkout of this repository with
@@ -117,7 +132,6 @@ carrying brick's KV prefix or role names).
 ## Status of this repository
 
 The repository carries the charter plus three application manifests:
-
 - `santa` (Secret Santa) — the first manifest, verified read-only on
   2026-12-19/20 against the application repository, the deployment desired
   state, the live Arcane API, OpenBao metadata (paths only), Pocket-ID client
@@ -139,6 +153,24 @@ The repository carries the charter plus three application manifests:
   same validator and the same tests — including its own observability
   attribution key (`deployment.environment`, not brick's
   `deployment.environment.name`).
+
+It also carries the reusable **node-hello template**
+([`templates/node-hello/`](templates/node-hello/)): a complete, minimal
+hello-world Node service (zero npm dependencies — `node:http` and the
+built-in `node:sqlite`) that already carries the production qualities the
+standard requires — the `/api/healthz` health endpoint, the OpenBao AppRole
+boot loader, the optional Pocket-ID OIDC skeleton, the backup snapshot
+contract (`POST /api/v1/backup/snapshot`, bearer-gated, integrity-checked,
+the zerobyte include/exclude shape), structured JSON logs, graceful
+shutdown, and the compliant container story (multi-stage pinned non-root
+image, healthcheck, compose with the shared external networks and an
+env-driven `PORT`). It ships an example manifest (placeholder `hello`
+values, validated by the same schema and validator, but not a registered
+application under `apps/`), the `new-app.sh` scaffolder, and the
+[`ONBOARDING.md`](templates/node-hello/ONBOARDING.md) checklist that walks
+the full factory flow for a new app — identity, secrets, OIDC clients,
+manifest registration, backup rollout, exposure, Arcane deploy and the
+day-2 duties — linking the canonical skills instead of duplicating them.
 
 Gaps are recorded in the manifests rather than papered over; see their
 `operations` and `verification` blocks.

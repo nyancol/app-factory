@@ -52,6 +52,14 @@ Three manifests currently exercise the format:
   attribution (the exact resource-attribute keys) is recorded per app, not
   copied between apps.
 
+A worked **example manifest** also ships inside the reusable template:
+[`templates/node-hello/app.json`](../templates/node-hello/app.json) — the
+placeholder `hello` instantiation of the Node service template. It carries
+every standard section with honest planned/gap statuses, validates with the
+same schema and the same semantic rules, and is deliberately **not** a
+registered application under `apps/` (the test suite pins that directory to
+exactly the three reference manifests).
+
 ## Multiple applications
 
 - One manifest per application at `apps/<slug>/app.json`; `slug` is the
