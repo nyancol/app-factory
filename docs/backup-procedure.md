@@ -72,10 +72,14 @@ follow-up, out of scope for an app's first instantiation.)
   WAL/SHM sidecars stay out of the include set entirely — under this method
   they are not backup inputs, and `-shm` is rebuildable in every case.
   The snapshot step itself is application code: an endpoint or script in the
-  application repository, proposed by PR (santa's is open as secret-santa
-  PR #66 — head `48133aeb4d11c2e52d7253e97a786f638be5ec54`, branch
-  `feat/backup-snapshot-endpoint`, CI/SAST green, not merged: still nothing
-  on main and nothing running; verified by reading the repository and the
+  application repository, proposed by PR (santa's is merged and live:
+  secret-santa PR #66 — head `48133aeb4d11c2e52d7253e97a786f638be5ec54`,
+  branch `feat/backup-snapshot-endpoint`, CI/SAST green with the coordinator
+  reproducing its 43 focused tests — merged 2026-12-20T10:44:21Z as
+  `56e0d82ec87a323de28d1c50ccffa9b0c3de057b`, and the automatic Arcane
+  redeploy at 10:44:59Z put it in the running container, where
+  SNAPSHOT_HOOK_TOKEN is unset and the endpoint fails closed with 404 on
+  the internal and public paths; verified by reading the repository and the
   PR).
 - **Approved cold-copy window (fallback).** Stop the application container,
   snapshot the quiescent database files, start it again. No application
@@ -406,8 +410,9 @@ state on 2026-12-20:
 
 - **Must preserve:** an application-consistent snapshot of the prod database
   (volume `secret-santa_secret-santa-data`, WAL mode — to be produced as
-  `/data/app-backup.db` by a santa-owned snapshot step that does not exist
-  yet; the step is proposed by secret-santa PR #66, open, not merged), the
+  `/data/app-backup.db` by a santa-owned snapshot step that is now merged
+  and running (secret-santa PR #66, merged 2026-12-20T10:44:21Z) but has
+  produced no snapshot yet — no zerobyte job runs it), the
   app-written `/data/ads` media, and santa's OpenBao KV sub-secrets
   (platform coverage — see the gaps). The playlist host directory is the one
   **decided exclusion**: on 2026-12-20 the owner accepted no playlist backup
@@ -433,10 +438,12 @@ state on 2026-12-20:
 - **Consistency method:** selected by the owner on 2026-12-20 — the
   app-consistent snapshot file (better-sqlite3 `db.backup()`/`VACUUM INTO` to
   an atomically renamed snapshot file, integrity check as the gate, wired via
-  zerobyte's fail-closed pre-backup webhook). It stays planned until
-  secret-santa PR #66 (open, not merged) lands and a real snapshot and
-  rehearsal verify it; until then the only consistent option is an
-  owner-approved cold-copy window.
+  zerobyte's fail-closed pre-backup webhook). secret-santa PR #66 landed
+  (merged 2026-12-20T10:44:21Z as `56e0d82e…`) and the endpoint runs in the
+  auto-redeployed container, but the method stays planned until a real
+  snapshot and rehearsal verify it (SNAPSHOT_HOOK_TOKEN is unset, so the
+  endpoint fails closed with 404); until then the only consistent option is
+  an owner-approved cold-copy window.
 - **Schedule / retention:** selected by the owner on 2026-12-20 — candidate A
   (nightly 03:40 Europe/Paris, keepLast 10); recorded as a decision, not a
   live fact, until the owner creates the zerobyte job and the values are read
@@ -463,8 +470,9 @@ decided, what has merged as desired state, and what stays open:
 
 **Decided on 2026-12-20** (recorded as decisions in the manifest, not live
 facts): the **consistency method** — the app-consistent snapshot file, which
-stays planned until the secret-santa PR lands and a real snapshot and
-rehearsal verify it; the **cadence and retention** — candidate A (nightly
+stays planned until a real snapshot and rehearsal verify it (the secret-santa
+PR landed on 2026-12-20 and the endpoint runs fail-closed with the hook token
+unset); the **cadence and retention** — candidate A (nightly
 `40 03 * * *` Europe/Paris, keepLast 10), selected/planned, with retries
 documented as platform practice rather than a santa live fact; and the
 **playlist exposure** — no playlist backup, explicitly accepted (no playlist
@@ -475,7 +483,7 @@ if they are ever lost).
 resources and any apply stay separately owner-approved; per-item merge
 status noted):**
 
-1. **PR (secret-santa) — open (PR #66, not merged):** the snapshot step — an **authenticated,
+1. **PR (secret-santa) — merged (PR #66):** the snapshot step — an **authenticated,
    non-public** maintenance endpoint at
    `POST /api/v1/backup/snapshot` (reachable only from the zerobyte network,
    never routed through the reverse proxy) that verifies the
@@ -486,11 +494,14 @@ status noted):**
    fsync and atomic rename, gated on `PRAGMA integrity_check`; plus the
    ops-data runbook update to the snapshot method **and the ordered restore
    sequence** (stop → quarantine old db + sidecars → place → integrity
-   check → start → health check). Status: OPEN at head
-   `48133aeb4d11c2e52d7253e97a786f638be5ec54` (branch
-   `feat/backup-snapshot-endpoint`), CI/SAST green, the coordinator
-   reproduced its 43 focused tests — not merged, so no snapshot endpoint on
-   main and nothing running.
+   check → start → health check). Status: merged 2026-12-20T10:44:21Z as
+   `56e0d82ec87a323de28d1c50ccffa9b0c3de057b` (branch
+   `feat/backup-snapshot-endpoint`, head
+   `48133aeb4d11c2e52d7253e97a786f638be5ec54`), CI/SAST green, the
+   coordinator reproduced its 43 focused tests; the automatic Arcane
+   redeploy at 10:44:59Z put the endpoint in the running santa container —
+   SNAPSHOT_HOOK_TOKEN is unset, so it fails closed with 404 on the internal
+   and public paths; no snapshot exists yet.
 2. **PRs (selfhosted-deployments) — merged:** the compose mount
    (`secret-santa_secret-santa-data` external, read-only) **and** the
    `Backups/provisioning.json` entries for the santa repository and volume
@@ -553,6 +564,11 @@ status noted):**
    owner/operator action in the OpenBao path `secret/santa/prod/backup`
    (field `hook_secret`), fail-closed when unset — the token value and the
    zerobyte-side header-injection step stay out of every repository and PR.
+   The fail-closed behavior is live: with `SNAPSHOT_HOOK_TOKEN` unset in the
+   auto-redeployed santa container (secret-santa PR #66 merged 10:44:21Z,
+   redeployed 10:44:59Z), the endpoint answers 404 on the internal and
+   public paths while app root/health return 200 — staging the token is the
+   pre-apply owner/operator action that completes the contract.
    **Public-path block — merged and live (2026-12-20):** the owner chose
    to block the public Caddy path before the endpoint can go live —
    deployments PR #12 merged at 10:20:52Z as
