@@ -103,8 +103,10 @@ in the owning repositories' follow-up work):
   and the zerobyte container must be able to reach it — on the same compose
   network, or via the host with `host.docker.internal:host-gateway` on Linux.
 - `WEBHOOK_TIMEOUT` (default 60 s) must sit comfortably above the measured
-  snapshot-plus-integrity-check duration (santa: >=60 s pending post-deploy
-  measurement); measure at rollout, not by assumption.
+  snapshot-plus-integrity-check duration; measured for santa at rollout:
+  the endpoint snapshot plus integrity check completed in 25 ms, and
+  `WEBHOOK_TIMEOUT=60` is live in the running container — comfortably above
+  the measurement, and the successful manual job run exercised it.
 - The hook secret is a scoped, app-specific credential, not a reusable
   account credential: the pre-backup request authenticates with an
   `Authorization: Bearer <token>` header (the zerobyte-side header injection
@@ -341,17 +343,17 @@ runbooks say.
   scheduler (`JobScheduler`, which already runs a nightly restic integrity
   check inside the zerobyte container) reads the newest santa snapshot and
   alerts when it is older than the cadence-aware threshold (26 h nightly,
-  roughly 7 h at the 6-hour cadence) or missing, through the same repaired
-  destination.
+  roughly 7 h at the 6-hour cadence) or missing, through the same Discord
+  destination once the owner approves the test and assignment.
 
 **Keep it fresh: recurring reporting.** The freshness rule is a standing
 check, not a one-time gate. The app's runbook defines the cadence (santa's
 ops-data skill: check before any rollback, in the weekly reliability report,
 or whenever asked); the report states the newest snapshot's age, the
 schedule's last status and any error — counts and verdicts only, never row
-contents. The reporting itself only starts once coverage exists: with no
-snapshot source there is nothing to report on, and the cadence stays
-`planned` in the manifest like the schedule it watches.
+contents. The reporting itself only starts once coverage exists — for
+santa that condition is now met (coverage is current); the notification
+test/assignment and the freshness-probe design still await owner approval.
 
 ## 7. Verify restores, not just backups
 
@@ -419,7 +421,7 @@ makes them reviewable without implying they exist.
 | Snapshot consistency method (snapshot endpoint/script, integrity check) | the application repository | proposed by PR in the app repository |
 | Read-only mounts + provisioned repository/volume (desired state) | `nyancol/selfhosted-deployments` | `Backups/compose.yaml` + `Backups/provisioning.json` (via PRs), applied by the manual Arcane sync + project redeploy/recreate |
 | Backup job: schedule, retention, webhooks, notification routing | the owner, in live zerobyte | zerobyte API via a short-lived OpenBao-held key (used for santa; the browser UI remains a valid manual option) — provisioning is file-unsupported for these |
-| Freshness probe and alert channel | the owner | ofelia job (JobScheduler) + repaired/replaced notification destination |
+| Freshness probe and alert channel | the owner | ofelia job (JobScheduler) + the kept Discord destination (id 1, test/assignment pending owner approval) |
 | Restore runbook | the application repository | `.agents/skills/ops-data/SKILL.md` (santa) |
 | Procedure template and manifest record | `nyancol/app-factory` (this repository) | `docs/backup-procedure.md`, `apps/<slug>/app.json` |
 
@@ -448,8 +450,9 @@ state on 2026-12-20:
   pre-existing resources untouched), job `8WfAP7pV` is enabled, and the
   manual task `01a2931b…` produced the first real snapshot `7cf9bdde`
   holding only `app-backup.db` and four ads files — no live DB/WAL/SHM or
-  playlist. The coverage status nevertheless stays **gap** until the fresh
-  evidence is reviewed.
+  playlist. Both prod coverage items (snapshot + ads media) are **current**
+  per the coordinator's evidence review, with the snapshot evidence
+  recorded on each item.
 - **Consistency method:** selected by the owner on 2026-12-20 — the
   app-consistent snapshot file (better-sqlite3 `db.backup()`/`VACUUM INTO` to
   an atomically renamed snapshot file, integrity check as the gate, wired via
@@ -457,21 +460,22 @@ state on 2026-12-20:
   secret-santa PR #66 merged (2026-12-20T10:44:21Z as `56e0d82e…`), the
   endpoint runs enabled with staged tokens, its internal tests passed, and
   the manual zerobyte task captured the first real snapshot (`7cf9bdde`).
-  The status stays **planned** until the fresh evidence is reviewed.
+  The method is **current** per the coordinator's evidence review.
 - **Schedule / retention:** candidate A (nightly 03:40 Europe/Paris,
   keepLast 10) is live on job `8WfAP7pV` — cron `40 03 * * *`
   Europe/Paris, maxRetries 2/retryDelay 15, next run
-  2026-12-21T03:40:00+01:00 — read live with evidence; the statuses stay
-  **planned** until the fresh evidence is reviewed. Candidates B (long tail)
+  2026-12-21T03:40:00+01:00 — read live with evidence; both are **current**
+  per the coordinator's evidence review. Candidates B (long tail)
   and C (peak-season 6-hour add-on) were not taken; the freshness threshold
   stays 26 h under this cadence.
-- **Monitoring:** planned and concretely specified — per-schedule
-  failure/warning notifications (blocked by the broken Discord destination)
-  plus a daily ofelia freshness probe with a standing read-only credential
-  (read-only restic access with the password in OpenBao as the no-API
-  option; a dedicated expiring/rotated zerobyte API key only for API-based
-  probing — owner choice) and a cadence-aware threshold (26 h nightly,
-  roughly 7 h at the optional 6-hour cadence).
+- **Monitoring:** planned and explicitly open — the owner keeps Discord
+  (destination id 1 is enabled but its status is `error` from the
+  2026-12-18 Docker DNS failure; a fresh nslookup resolves discord.com), job
+  `8WfAP7pV` has no notification assignments yet, and no test notification
+  or config change has been sent; the test/assignment and the daily ofelia
+  freshness-probe design (standing read-only credential as the no-API
+  option) await explicit owner approval, with the cadence-aware threshold
+  (26 h nightly).
 - **Restore:** the scratch restore rehearsal passed (2026-12-20) —
   `integrity_check` ok before boot, health HTTP 200 with db ok, 14 users and
   1 event counted only, scratch container/volume/temp dirs removed, prod
@@ -544,7 +548,7 @@ the files if they are ever lost).
    No playlist mount (the playlist
    exposure is accepted, decided above).
 
-**Completed on 2026-12-20 (no further owner approval needed for these):**
+**Completed rollout steps (credential cleanup explicitly open — see the still-open list):**
 
 3. **Production apply of the desired state — done (2026-12-20):** the
    desired state was merged on the deployments main and the owner-approved
@@ -574,31 +578,31 @@ the files if they are ever lost).
    `d57773914ce21bb5cdb7ad6dddaedcf2ae70921f` (the main as of the
    08:03:52Z revert, which includes docs PR #11 of 00:55:05Z) — still no
    redeploy and no provisioning apply.
-4. **Webhook configuration (fixed integration contract):** the zerobyte
-   pre-backup webhook POSTs internally to
+4. **Webhook configuration (fixed integration contract) — live:** the
+   zerobyte pre-backup webhook POSTs internally to
    `http://santa:3000/api/v1/backup/snapshot` over a shared Docker network;
-   `WEBHOOK_ALLOWED_ORIGINS=http://santa:3000` and `WEBHOOK_TIMEOUT` >=60 s
-   `WEBHOOK_ALLOWED_ORIGINS=http://santa:3000` and `WEBHOOK_TIMEOUT=60`
-   from `Backups/compose.yaml` (declared in the Arcane project env too) are
-   live in the running zerobyte container since the 10:55:10Z apply; the
-   request carries
-   `Authorization: Bearer <SNAPSHOT_HOOK_TOKEN>`; the app-side token is
-   staged as a pre-apply
-   owner/operator action in the OpenBao path `secret/santa/prod/backup`
-   (field `hook_secret`), fail-closed when unset — the token value and the
-   zerobyte-side header-injection step stay out of every repository and PR.
-   The enabled contract is live: separate prod/preprod tokens are staged as
-   version 1 (expiry 2027-01-19T10:48:25Z), the approved Santa redeploy
-   completed, and the internal tests pass — no auth 401, wrong token 403,
-   staged token 200 (status ok, integrity ok), a first 450560-byte snapshot
-   in 25 ms with `integrity_check` ok and no temp files left — while the
-   public path still answers 404 with zero bytes (the Caddy block holds).
-   The zerobyte side went live with the 10:55:10Z apply: the recreated
-   container mounts `/santa-data` read-only and carries the `WEBHOOK_*` env,
-   the job's pre-webhook is configured with bearer auth, and the manual task
-   exercised the full chain end to end; monitoring stays explicitly open.
+   the allowed origin and the 60-second timeout from `Backups/compose.yaml`
+   (`WEBHOOK_ALLOWED_ORIGINS=http://santa:3000`, `WEBHOOK_TIMEOUT=60`;
+   declared in the Arcane project env too) are live in the running zerobyte
+   container since the 10:55:10Z apply, and the successful manual job run
+   exercised them. The request carries
+   `Authorization: Bearer <SNAPSHOT_HOOK_TOKEN>`; the app-side token lives
+   in the OpenBao path `secret/santa/prod/backup` (field `hook_secret`),
+   delivered as `SNAPSHOT_HOOK_TOKEN`, fail-closed when unset — the token
+   value and the zerobyte-side header-injection step stay out of every
+   repository and PR. The enabled contract is verified: separate
+   prod/preprod tokens are staged as version 1 (expiry
+   2027-01-19T10:48:25Z), the approved Santa redeploy completed, and the
+   internal tests pass — no auth 401, wrong token 403, staged token 200
+   (status ok, integrity ok), a first 450560-byte snapshot in 25 ms with
+   `integrity_check` ok and no temp files left — while the public path
+   still answers 404 with zero bytes (the Caddy block holds). The zerobyte
+   side went live with the 10:55:10Z apply: the recreated container mounts
+   `/santa-data` read-only and carries the `WEBHOOK_*` env, the job's
+   pre-webhook is configured with bearer auth, and the manual task
+   exercised the full chain end to end.
    **Public-path block — merged and live (2026-12-20):** the owner chose
-   to block the public Caddy path before the endpoint can go live —
+   to block the public Caddy path before the endpoint could go live —
    deployments PR #12 merged at 10:20:52Z as
    `100703564d03158919a1c4799800e6a562c3b34c` (approved head
    `7b3a5e00b82ee028e4d85e08d0a0413e6010b53b`); a default redeploy left
@@ -607,18 +611,18 @@ the files if they are ever lost).
    `dfdf45a2b4a8abec73a3cea140ce8f5a71b242ecf7d845676a26f2f921b540e9` at
    10:42:44Z (all three services running at 10:43Z; the HTTP/2 error did
    not prevent recreation). Probes at block time (before the endpoint went
-   live): public prod and staging return
-   empty 404s for `/api/v1/backup/snapshot` and its query variant, while
-   prod `/` and `/api/health` return 200 and `/api/v1/backup/snapshotX`
-   still reaches the app (401, 24 bytes); staging's other routes return
-   502 because santa-staging is absent — the exact hook path is blocked
-   first. The direct internal zerobyte → santa traffic stays allowed:
-   `http://santa:3000/` returns 200 from zerobyte, and since the 10:55:10Z
-   apply the running zerobyte mounts `/santa-data` read-only, carries the
-   `WEBHOOK_*` env, and its job's pre-webhook calls the endpoint with bearer
-   auth; the Backup sync's redeployPolicy remains `never`. The public Caddy
-   fallback (PR #66's alternative of calling the webhook through the public
-   site) is not approved.
+   live): public prod and staging return empty 404s for
+   `/api/v1/backup/snapshot` and its query variant, while prod `/` and
+   `/api/health` return 200 and `/api/v1/backup/snapshotX` still reaches
+   the app (401, 24 bytes); staging's other routes return 502 because
+   santa-staging is absent — the exact hook path is blocked first. The
+   direct internal zerobyte → santa traffic stays allowed:
+   `http://santa:3000/` returns 200 from zerobyte, and since the
+   10:55:10Z apply the running zerobyte mounts `/santa-data` read-only,
+   carries the `WEBHOOK_*` env, and its job's pre-webhook calls the
+   endpoint with bearer auth; the Backup sync's redeployPolicy remains
+   `never`. The public Caddy fallback (PR #66's alternative of calling
+   the webhook through the public site) is not approved.
 5. **Owner-managed job settings via the zerobyte API — done (2026-12-20):**
    the approved operator created job `8WfAP7pV`
    (`secret-santa-backup-to-pi`) and triggered the manual task
@@ -630,27 +634,37 @@ the files if they are ever lost).
    15, pre-webhook `http://santa:3000/api/v1/backup/snapshot` with bearer
    auth; the manual task succeeded (snapshot `7cf9bdde`: only
    `app-backup.db` and four ads files, no live DB/WAL/SHM/playlist); next
-   backup 2026-12-21T03:40:00+01:00. Still pending owner confirmation: the
+   backup 2026-12-21T03:40:00+01:00.    Still pending owner confirmation: the
    API-key revocation in zerobyte Settings, the deletion of
    `secret/tooling/zerobyte-admin`, and the withdrawal of the temporary
    super-operator read grant.
+   **Evidence review (2026-12-20):** the fresh evidence exists (snapshot
+   `7cf9bdde` with the full include set, the live job read, the passed
+   rehearsal) and the coordinator reviewed it; the manifest statuses
+   flipped to `current` with the required evidence references in that
+   review.
 
 **Still open (explicitly open after the rollout — owner approval/order
 required):**
 
-6. **Monitoring — explicitly open:** repair or replace the broken Discord
-   notification destination, route the santa schedule's failure/warning
-   events to it, and place the daily ofelia freshness probe with a standing
-   read-only credential (read-only restic access with the password held in
-   OpenBao as the no-API option; a dedicated expiring/rotated zerobyte API
-   key only for API-based probing) and the 26-hour threshold; for cold-copy
-   hooks, treat a failed post-backup start hook as an alert the on-call
-   closes only after the container is verified running again. No monitoring
-   step has been approved or performed.
-7. **OpenBao platform backup coverage — explicitly open** (platform-level:
-   no OpenBao volume in the backup inventory today).
-8. **Re-verify read-only — done:** the fresh evidence exists (snapshot
-   `7cf9bdde` with the full include set, the live job read, the passed
-   rehearsal) and was reviewed by the coordinator on 2026-12-20; the
-   manifest statuses flipped to `current` with the required evidence
-   references in that review.
+6. **Notification test/assignment and freshness-probe design — explicitly
+   open:** the owner keeps Discord; destination id 1 is enabled but its
+   status is `error` (the 2026-12-18 Docker DNS failure) and a fresh
+   nslookup resolves discord.com, so the destination is expected to
+   recover; job `8WfAP7pV` has no notification assignments and no test
+   notification or config change has been sent. Sending a test
+   notification, assigning the santa schedule's failure/warning events,
+   and the daily ofelia freshness-probe design (standing read-only
+   credential as the no-API option) and the 26-hour threshold still await
+   explicit owner approval. For cold-copy hooks, treat a failed
+   post-backup start hook as an alert the on-call closes only after the
+   container is verified running again.
+7. **OpenBao platform backup design — approved, implementation open:** a
+   separate OpenBao platform backup design task was approved on
+   2026-12-20; OpenBao platform coverage itself remains a **gap** (no
+   OpenBao volume in the backup inventory) and no live implementation is
+   approved or performed.
+8. **Credential cleanup — pending owner confirmation:** revoke the
+   short-lived zerobyte API key in zerobyte Settings, delete the
+   `secret/tooling/zerobyte-admin` entry, and withdraw the temporary
+   super-operator read grant; none of these has been confirmed as done.

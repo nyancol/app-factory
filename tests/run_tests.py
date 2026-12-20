@@ -406,9 +406,9 @@ class ValidatorTests(unittest.TestCase):
         self.assertEqual(backup["status"], "current")
         self.assertTrue(backup.get("note"))
         self.assertIn("8b99dac966eb", backup["note"])
-        self.assertIn("Remaining gaps: the playlist host directory is excluded by the owner's accepted exposure", backup["note"])
-        self.assertIn("freshness monitoring is planned", backup["note"])
-        self.assertIn("no production restore has run and future restores still require explicit owner order", backup["note"])
+        self.assertIn("Remaining gaps: the playlist host directory is excluded (owner-accepted exposure)", backup["note"])
+        self.assertIn("test/assignment and probe design await owner approval", backup["note"])
+        self.assertIn("no production restore has run; future restores require explicit owner order", backup["note"])
         # every must-preserve store is recorded, with the app-consistent
         # snapshot set (not a live WAL file copy) and disposable flags
         coverage = {item["name"]: item for item in backup["coverage"]}
@@ -450,10 +450,10 @@ class ValidatorTests(unittest.TestCase):
         self.assertTrue(backup["restore"].get("evidence"))
         self.assertIn("scratch rehearsal passed", backup["restore"]["note"])
         self.assertIn("no production restore", backup["restore"]["note"])
-        # the owner decisions of 2026-12-20, recorded as decisions rather
-        # than live facts: candidate A selected for schedule/retention, the
-        # app-consistent snapshot selected for consistency, and the playlist
-        # exposure explicitly accepted
+        # the owner decisions of 2026-12-20 are now live: candidate A is
+        # the enabled santa schedule and retention, the app-consistent
+        # snapshot method is current, and the playlist exposure stays an
+        # explicitly accepted gap
         schedule = backup["schedule"]
         self.assertEqual(schedule["cron"], "40 03 * * *")
         self.assertEqual(schedule["timezone"], "Europe/Paris")

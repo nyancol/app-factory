@@ -7,7 +7,10 @@
     "repository": "nyancol/secret-santa",
     "description": "Secret-santa drawing app (Node 26, Fastify 5, TypeScript, SQLite). First app onboarded through app-factory; reference for the manifest format.",
     "owners": [
-      { "kind": "github", "id": "nyancol" }
+      {
+        "kind": "github",
+        "id": "nyancol"
+      }
     ],
     "platform": {
       "arcane": {
@@ -93,13 +96,21 @@
           "sources": [
             {
               "name": "app",
-              "fields": ["app_origin", "session_secret"],
+              "fields": [
+                "app_origin",
+                "session_secret"
+              ],
               "status": "current",
               "note": "verified live via metadata list (paths only)"
             },
             {
               "name": "pocketid/client_u2m",
-              "fields": ["client_id", "client_secret", "issuer", "expires_at"],
+              "fields": [
+                "client_id",
+                "client_secret",
+                "issuer",
+                "expires_at"
+              ],
               "status": "current",
               "note": "expires_at is added by the Pocket-ID rotation procedure when the 30-day policy has run for this client"
             }
@@ -166,7 +177,9 @@
           "upstream": "santa-staging:3000",
           "verified": true
         },
-        "networks": ["caddy_public"],
+        "networks": [
+          "caddy_public"
+        ],
         "data_store": {
           "kind": "sqlite",
           "container_path": "/data/app.db",
@@ -195,7 +208,9 @@
           "provisioning_state": "unknown",
           "token_ttl": "15m (repository definition)",
           "token_max_ttl": "30m (repository definition)",
-          "bound_audiences": ["openbao"],
+          "bound_audiences": [
+            "openbao"
+          ],
           "bound_claims": {
             "repository": "nyancol/secret-santa",
             "environment": "preprod",
@@ -222,28 +237,54 @@
           "sources": [
             {
               "name": "app",
-              "fields": ["app_origin", "session_secret"],
+              "fields": [
+                "app_origin",
+                "session_secret"
+              ],
               "status": "current",
               "note": "verified live via metadata list (paths only)"
             },
             {
               "name": "pocketid/client_u2m",
-              "fields": ["client_id", "client_secret", "issuer", "expires_at"],
+              "fields": [
+                "client_id",
+                "client_secret",
+                "issuer",
+                "expires_at"
+              ],
               "status": "current"
             },
             {
               "name": "pocketid/brique_user",
-              "fields": ["client_id", "client_secret", "issuer", "api_url", "api_resource"],
+              "fields": [
+                "client_id",
+                "client_secret",
+                "issuer",
+                "api_url",
+                "api_resource"
+              ],
               "status": "current"
             },
             {
               "name": "resend",
-              "fields": ["api_key", "smtp_user", "smtp_from", "smtp_host", "smtp_port", "smtp_secure"],
+              "fields": [
+                "api_key",
+                "smtp_user",
+                "smtp_from",
+                "smtp_host",
+                "smtp_port",
+                "smtp_secure"
+              ],
               "status": "current"
             },
             {
               "name": "github-app",
-              "fields": ["app_id", "private_key", "installation_id", "repo"],
+              "fields": [
+                "app_id",
+                "private_key",
+                "installation_id",
+                "repo"
+              ],
               "status": "current"
             }
           ],
@@ -261,7 +302,9 @@
             {
               "name": "Secret Santa [Test]",
               "consumer": "client_u2m",
-              "callbacks": ["https://santa-staging.patates.club/api/auth/callback"],
+              "callbacks": [
+                "https://santa-staging.patates.club/api/auth/callback"
+              ],
               "kv_source": "santa/preprod/pocketid/client_u2m",
               "status": "current",
               "note": "verified live: client name and callback URLs (metadata only); the KV-to-client mapping rests on the documented per-consumer convention because the client_id stored in KV was never read. The [Test] display name is the owner's naming for the preprod tier — the canonical environment name stays preprod"
@@ -311,7 +354,11 @@
           "upstream": "santa:3000",
           "verified": true
         },
-        "networks": ["caddy_public", "telemetry", "openbao_default"],
+        "networks": [
+          "caddy_public",
+          "telemetry",
+          "openbao_default"
+        ],
         "data_store": {
           "kind": "sqlite",
           "container_path": "/data/app.db",
@@ -369,28 +416,54 @@
           "sources": [
             {
               "name": "app",
-              "fields": ["app_origin", "session_secret"],
+              "fields": [
+                "app_origin",
+                "session_secret"
+              ],
               "status": "current",
               "note": "verified live via metadata list plus KV custom metadata (type app, owner yann)"
             },
             {
               "name": "pocketid/client_u2m",
-              "fields": ["client_id", "client_secret", "issuer", "expires_at"],
+              "fields": [
+                "client_id",
+                "client_secret",
+                "issuer",
+                "expires_at"
+              ],
               "status": "current"
             },
             {
               "name": "pocketid/brique_user",
-              "fields": ["client_id", "client_secret", "issuer", "api_url", "api_resource"],
+              "fields": [
+                "client_id",
+                "client_secret",
+                "issuer",
+                "api_url",
+                "api_resource"
+              ],
               "status": "current"
             },
             {
               "name": "resend",
-              "fields": ["api_key", "smtp_user", "smtp_from", "smtp_host", "smtp_port", "smtp_secure"],
+              "fields": [
+                "api_key",
+                "smtp_user",
+                "smtp_from",
+                "smtp_host",
+                "smtp_port",
+                "smtp_secure"
+              ],
               "status": "current"
             },
             {
               "name": "github-app",
-              "fields": ["app_id", "private_key", "installation_id", "repo"],
+              "fields": [
+                "app_id",
+                "private_key",
+                "installation_id",
+                "repo"
+              ],
               "status": "current"
             }
           ],
@@ -522,7 +595,7 @@
     },
     "backup": {
       "status": "current",
-      "note": "applied and live (2026-12-20): the owner-approved Backup apply recreated the zerobyte container 8b99dac966eb… at 10:55:10Z with /santa-data read-only and WEBHOOK_ALLOWED_ORIGINS=http://santa:3000 / WEBHOOK_TIMEOUT=60 (Pi config endpoints 200); job 8WfAP7pV secret-santa-backup-to-pi is enabled with the designed cron/retention/includes and bearer-auth pre-webhook; the manual task 01a2931b… succeeded — snapshot 7cf9bdde holds only app-backup.db and four ads files, no live DB/WAL/SHM/playlist; next backup 2026-12-21T03:40:00+01:00; the scratch restore rehearsal passed (integrity_check ok before boot, prod container and DB unchanged). Remaining gaps: the playlist host directory is excluded by the owner's accepted exposure (no playlist backup); OpenBao KV santa sub-secrets are platform-uncovered; dev/preprod tiers stay disposable by design; freshness monitoring is planned (Discord destination broken, ofelia probe pending); no production restore has run and future restores still require explicit owner order",
+      "note": "applied and live (2026-12-20): the owner-approved Backup apply recreated the zerobyte container 8b99dac966eb… at 10:55:10Z with /santa-data read-only and the WEBHOOK_* env (Pi config endpoints 200); job 8WfAP7pV secret-santa-backup-to-pi is enabled with the designed schedule and pre-webhook; the manual task 01a2931b… succeeded — snapshot 7cf9bdde holds only app-backup.db and four ads files, no live DB/WAL/SHM/playlist; the scratch rehearsal passed (integrity_check ok). Remaining gaps: the playlist host directory is excluded (owner-accepted exposure); OpenBao KV santa sub-secrets are platform-uncovered; dev/preprod stay disposable; the owner keeps Discord (destination id 1 enabled, status=error; nslookup now resolves discord.com; no test notification, assignment or config change sent — test/assignment and probe design await owner approval); an OpenBao platform backup design task was approved 2026-12-20 (coverage stays a gap); no production restore has run; future restores require explicit owner order",
       "evidence": [
         {
           "repository": "nyancol/app-factory",
@@ -550,7 +623,9 @@
           "name": "prod consistent snapshot",
           "status": "current",
           "store": "/data/app-backup.db in the secret-santa_secret-santa-data volume (mounted rw at /data in the prod santa container; SQLite in WAL mode) — the first real snapshot exists: manual task 01a2931b-0f86-7162-bc6f-a1554e151cc1 succeeded and snapshot 7cf9bdde carried /app-backup.db (450560 bytes, integrity ok) into the zerobyte repository",
-          "include": ["/app-backup.db"],
+          "include": [
+            "/app-backup.db"
+          ],
           "disposable": false,
           "note": "produced by the app's snapshot endpoint (better-sqlite3 db.backup(), fsync + atomic rename, PRAGMA integrity_check gate) and captured by zerobyte's manual task 01a2931b… as snapshot 7cf9bdde with the full include set; status current per the coordinator's 2026-12-20 evidence review",
           "evidence": [
@@ -565,7 +640,9 @@
           "name": "prod ad media",
           "status": "current",
           "store": "/data/ads inside the secret-santa_secret-santa-data volume",
-          "include": ["/ads"],
+          "include": [
+            "/ads"
+          ],
           "disposable": false,
           "note": "app-written banner media referenced by the database; the first snapshot 7cf9bdde carries four ads files alongside the database, confirming the include set end-to-end; status current per the coordinator's 2026-12-20 evidence review",
           "evidence": [
@@ -588,7 +665,7 @@
           "status": "gap",
           "store": "OpenBao KV v2 mount secret under santa/{dev,preprod,prod}",
           "disposable": false,
-          "note": "not covered by zerobyte today (no OpenBao volume exists in the backup inventory): platform-level coverage is an owner decision, not santa's; the santa-specific recovery is a re-import from the source systems via import-secrets.sh, but the Resend key and the GitHub App private key are only re-obtainable from their providers; monitoring and OpenBao platform coverage stay explicitly open after the 2026-12-20 rollout — platform-level coverage is still an owner decision"
+          "note": "not covered by zerobyte today (no OpenBao volume exists in the backup inventory): platform-level coverage is an owner decision, not santa's; the santa-specific recovery is a re-import from the source systems via import-secrets.sh, but the Resend key and the GitHub App private key are only re-obtainable from their providers; an OpenBao platform backup design task was approved on 2026-12-20 (coverage stays a gap and no live implementation is approved — monitoring also stays explicitly open)"
         },
         {
           "name": "preprod volume",
@@ -656,7 +733,7 @@
           "note": "pre-apply inventory from fresh consistent read-only database copies on 2026-12-20 (00:21Z, 00:49Z): five repositories (vaultwarden/immich/pocketid/places/LGTM in Pi, all healthy), six volumes and five enabled schedules all keepLast 10 — no santa resource and no santa path mounted into the zerobyte container; a conflicting operator report claiming nightly santa snapshots did not hold against this inventory. Post-apply re-read (after the 10:55:10Z recreation): the santa repository secret-santa-in-pi and volume exist, job 8WfAP7pV secret-santa-backup-to-pi is enabled, manual task 01a2931b-0f86-7162-bc6f-a1554e151cc1 succeeded and snapshot 7cf9bdde holds app-backup.db plus four ads files (no live DB/WAL/SHM/playlist); the nine pre-existing UI-managed resources are unchanged; the coordinator's evidence review is complete and the item is current"
         },
         {
-          "name": "proposed zerobyte configuration",
+          "name": "applied zerobyte configuration",
           "status": "current",
           "reference": {
             "repository": "nyancol/selfhosted-deployments",
@@ -697,7 +774,7 @@
         {
           "name": "freshness reporting and alerting",
           "status": "planned",
-          "note": "concretely specified, owner decisions pending: run failures/warnings route through zerobyte's per-schedule notification system, but the only live destination (discord) is in error state (DNS lookup failure, last checked 2026-12-18) and must be repaired or replaced first; the staleness threshold is cadence-aware — 26 hours fits the nightly candidates, roughly 7 hours the optional 6-hour peak-season cadence; the daily ofelia probe (the homelab's JobScheduler already runs a nightly restic check inside the zerobyte container) reads the newest santa snapshot and alerts past the threshold; its credential is first a no-zerobyte-API option — read-only restic access with the repository password held in OpenBao — and only if the owner chooses API-based probing a dedicated read-only zerobyte API key with expiry and rotation stored via secret/tooling/; the ops-data freshness cadence starts once a schedule exists; monitoring stays explicitly open after the rollout"
+          "note": "run failures/warnings route through zerobyte's per-schedule notification system, but the only live destination (discord, id 1) is enabled yet in error state (DNS lookup failure, last checked 2026-12-18) and a fresh nslookup now resolves discord.com; the owner keeps Discord, so the test notification and the santa notification assignments still await explicit owner approval (no config change has been sent and job 8WfAP7pV has no assignments); the staleness threshold is cadence-aware — 26 hours fits the nightly candidates; the daily ofelia probe reads the newest santa snapshot and alerts past the threshold; its credential is first a no-zerobyte-API option — read-only restic access with the repository password held in OpenBao — and only if the owner chooses API-based probing a dedicated read-only zerobyte API key with expiry and rotation stored via secret/tooling/; the schedule now exists, so the freshness-cadence design is live-read but the probe still awaits owner approval"
         }
       ]
     },
@@ -813,7 +890,7 @@
         "kind": "live_config",
         "label": "zerobyte backup inventory",
         "location": "/var/lib/zerobyte/data/zerobyte.db (fresh consistent read-only copy via docker cp, opened read-only)",
-        "detail": "repositories, volumes, schedules (cron, retention, retries, include paths) and the full task history re-inspected read-only on 2026-12-20 (two consistent copies the same day, last at 00:21Z); no Secret Santa repository, volume, schedule or task row exists; post-apply re-read: the santa repository secret-santa-in-pi, the santa volume, the enabled job 8WfAP7pV and the manual task 01a2931b… with snapshot 7cf9bdde exist; the nine pre-existing resources are unchanged"
+        "detail": "repositories, volumes, schedules (cron, retention, retries, include paths) and the full task history re-inspected read-only on 2026-12-20 (two consistent copies the same day, last at 00:21Z) — pre-apply history, before the 10:55:10Z apply: no Secret Santa repository, volume, schedule or task row existed; post-apply re-read: the santa repository and volume, the enabled job 8WfAP7pV and the manual task 01a2931b… with snapshot 7cf9bdde exist; the nine pre-existing resources are unchanged"
       },
       {
         "kind": "live_config",
@@ -874,6 +951,12 @@
         "label": "Santa auto-redeploy and redeployPolicy change",
         "location": "arcane.patates.club",
         "detail": "read-only, v3.3.1: after secret-santa PR #66 merged (10:44:21Z), Arcane automatically redeployed Santa at 10:44:59Z — the current app container; the coordinator then set the Secret Santa sync's redeployPolicy=never (owner files-only choice) and Arcane normalized redeployAfterSync=false; pullImageAfterSync followed to false after the approved Santa redeploy completed with tokens staged"
+      },
+      {
+        "kind": "live_config",
+        "label": "notification-inventory evidence (sanitized)",
+        "location": "zerobyte (read-only reads) on the homelab host",
+        "detail": "read-only inventory 2026-12-20: exactly one notification destination (id 1) is enabled but its status is error from the 2026-12-18 Docker DNS failure; a fresh nslookup resolves discord.com; the santa job 8WfAP7pV has no notification assignments and no test notification or config change has been sent; webhook URLs and secret values were not read or recorded"
       }
     ]
   }
