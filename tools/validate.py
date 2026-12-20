@@ -20,8 +20,9 @@ schemas/app-manifest.schema.json plus app-factory semantic rules:
      path convention, AppRole/policy naming.
    7. Backup evidence rules: a recorded cron must be a five-field cron
       expression; every 'current' backup claim (schedule, retention,
-      restore, coverage) must carry the fact that makes it verifiable; a
-      rehearsed restore flag requires recorded rehearsal evidence.
+      restore, coverage) must carry the fact that makes it verifiable AND
+      its evidence references; a rehearsed restore flag requires recorded
+      rehearsal evidence.
 
 Environment model: dev / preprod / prod only. preprod is the single test
 tier; the existing name is canonical and must not be renamed to "test"
@@ -432,12 +433,23 @@ def semantic_checks(manifest, errors):
                 ("$/operations/backup/schedule",
                  "a 'current' backup schedule must record its verified schedule name")
             )
+        if not schedule.get("evidence"):
+            errors.append(
+                ("$/operations/backup/schedule",
+                 "a 'current' backup schedule must record evidence references (the live-scheduler read)")
+            )
     retention = backup.get("retention") or {}
-    if retention.get("status") == "current" and not retention.get("policy"):
-        errors.append(
-            ("$/operations/backup/retention",
-             "a 'current' backup retention must record the verified policy")
-        )
+    if retention.get("status") == "current":
+        if not retention.get("policy"):
+            errors.append(
+                ("$/operations/backup/retention",
+                 "a 'current' backup retention must record the verified policy")
+            )
+        if not retention.get("evidence"):
+            errors.append(
+                ("$/operations/backup/retention",
+                 "a 'current' backup retention must record evidence references (the live-scheduler read)")
+            )
     restore = backup.get("restore") or {}
     if restore.get("status") == "current" and restore.get("rehearsed") is not True:
         errors.append(
@@ -450,11 +462,17 @@ def semantic_checks(manifest, errors):
              "rehearsed: true requires rehearsal evidence references on the restore block")
         )
     for index, item in enumerate(backup.get("coverage") or []):
-        if item.get("status") == "current" and (not item.get("store") or not item.get("include")):
-            errors.append(
-                (f"$/operations/backup/coverage/{index}",
-                 "a 'current' backup coverage item must record its verified store and include set")
-            )
+        if item.get("status") == "current":
+            if not item.get("store") or not item.get("include"):
+                errors.append(
+                    (f"$/operations/backup/coverage/{index}",
+                     "a 'current' backup coverage item must record its verified store and include set")
+                )
+            if not item.get("evidence"):
+                errors.append(
+                    (f"$/operations/backup/coverage/{index}",
+                     "a 'current' backup coverage item must record evidence references (the fresh-snapshot read)")
+                )
 
 
 # --------------------------------------------------------------------------

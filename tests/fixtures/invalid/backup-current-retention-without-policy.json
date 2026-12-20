@@ -27,6 +27,13 @@
       "note": "claims live coverage",
       "retention": {
         "status": "current",
+        "evidence": [
+          {
+            "repository": "nyancol/example-app",
+            "path": "backup-verification/2026-12-20.md",
+            "note": "live-scheduler read record"
+          }
+        ],
         "note": "claims the live retention was read without recording what it is"
       }
     }

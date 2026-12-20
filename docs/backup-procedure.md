@@ -25,7 +25,11 @@ Walk the application's reality read-only and list every store separately:
   compose file. For each mount record: docker volume name (or host path),
   container path, read/write mode, and what the files actually are (inspect
   the live volume read-only). Watch for bind mounts *inside* a volume mount —
-  a snapshot of the volume never sees the overlaid files.
+  a snapshot of the volume never sees the overlaid files — but do not write
+  the overlaid path off: host-directory bind mounts are zerobyte's standard
+  source (its directory volume backend reads any mounted host path), so
+  mounting the same host path read-only into zerobyte as its own directory
+  volume is a legitimate coverage option.
 - **Application-written files next to the database.** Media directories
   referenced by database rows belong to the backup include set; a database
   restore without them strands the references.
@@ -76,13 +80,35 @@ follow-up, out of scope for an app's first instantiation.)
   consistency, and zerobyte's own docs call container-stopping a blunt
   strategy. Requires an explicit owner-approved outage window and, until the
   snapshot step exists, is the only consistent option available to an app
-  without one.
+  without one. With hooks (pre: stop, post: start), a **failed post-backup
+  hook leaves the app stopped** — zerobyte records that as a warning on the
+  run, so the run's warning/failure notification routing is the recovery
+  signal; the operator on-call verifies the container is running again before
+  closing the alert (the health-endpoint probe doubles as the backstop for a
+  silently missed warning).
 
-Which method an app uses is an owner decision recorded in its manifest; the
-webhook secret is a scoped random value (zerobyte stores hook header values
-as plain text in its own configuration — keep the secret scoped to the hook,
-never a reusable credential), and no credential value is ever copied into a
-repository or a manifest.
+**Webhook rollout requirements** (for the app-consistent method; each belongs
+in the owning repositories' follow-up work):
+
+- The snapshot endpoint's origin must be listed in zerobyte's
+  `WEBHOOK_ALLOWED_ORIGINS` (an environment change plus a zerobyte restart),
+  and the zerobyte container must be able to reach it — on the same compose
+  network, or via the host with `host.docker.internal:host-gateway` on Linux.
+- `WEBHOOK_TIMEOUT` (default 60 s) must sit comfortably above the measured
+  snapshot-plus-integrity-check duration; measure at rollout, not by
+  assumption.
+- The hook secret is a scoped random value, not a reusable credential; it is
+  stored in OpenBao under the `secret/tooling/` pattern, given to the
+  zerobyte configuration through the API flow (never a repository or
+  manifest), and rotated on the owner's schedule — note zerobyte stores hook
+  header values as plain text in its own configuration, which is exactly why
+  the secret must stay scoped and rotated.
+- The snapshot endpoint itself must be **authenticated** (it verifies the
+  hook secret) and **non-public**: reachable only from the zerobyte
+  container/network, never routed through the reverse proxy.
+
+Which method an app uses is an owner decision recorded in its manifest; no
+credential value is ever copied into a repository or a manifest.
 
 ## 3. Mount the store into zerobyte (PR in the deployments repository)
 
@@ -136,7 +162,7 @@ keepWeekly, keepMonthly, keepYearly and keepWithin, additive.
 |---|---|---|
 | A — platform standard | nightly cron, `keepLast: 10` | matches all five live schedules; ten daily restore points, no long tail — an older corruption may surface after the window closes |
 | B — operator recommendation | nightly cron, roughly 30 dailies plus weekly and monthly long tail (e.g. `keepDaily: 30`, `keepWeekly: 8`, `keepMonthly: 6`) | a month of daily restore points plus a longer tail; costs more Pi-side storage for the deduplicated history |
-| C — peak-season add-on | optional second cadence for the December peak (cron `0 */6 * * *` with a short `keepWithin`, e.g. `2d`) | fine-grained recovery during the season when santa data changes fastest; doubles run frequency and storage while active |
+| C — peak-season add-on | optional second cadence for the December peak (cron `0 */6 * * *` with a short `keepWithin`, e.g. `2d`) | fine-grained recovery during the season when santa data changes fastest; quadruples run frequency and raises storage while active, and the freshness threshold must shrink with it (see step 6) |
 
 The chosen slot, cadence and retention are recorded in the manifest with
 their decision status (`planned` until live); a manifest never presents a
@@ -144,8 +170,11 @@ candidate as a standard.
 
 ## 6. Verify a fresh snapshot before claiming anything
 
-Fresh = the newest snapshot for the app is younger than 26 hours and contains
-the full include set. Only then may the manifest's `coverage` items, and the
+Fresh = the newest snapshot for the app is younger than the freshness
+threshold and contains the full include set. The threshold is cadence-aware,
+not a constant: 26 hours fits a nightly schedule (24 + slack), while the
+optional 6-hour peak-season cadence needs a correspondingly shorter one
+(roughly 7 hours). Only then may the manifest's `coverage` items, and the
 `schedule`/`retention` blocks read from the live scheduler, flip to
 `current` — with the verification date and evidence recorded. Until that
 happens the whole `operations.backup` block stays `gap`, whatever the
@@ -159,16 +188,22 @@ runbooks say.
   discord.com, last checked 2026-12-18) — the alert channel is broken until
   the owner repairs it or replaces it (self-hosted ntfy/Gotify, generic
   webhook, SMTP). No new schedule should rely on it before that fix.
-- *Silence (the 26-hour rule):* run-failure alerts do not catch a stopped
-  zerobyte or a paused schedule — no run, no failure event. The freshness
-  rule therefore needs an external probe. The concrete proposal, matching
-  platform practice: a daily job in the homelab's ofelia scheduler
-  (`JobScheduler`, which already runs a nightly restic integrity check
-  inside the zerobyte container) reads the newest santa snapshot (restic
-  snapshots, or the zerobyte API) and alerts when the newest snapshot is
-  older than 26 hours or missing, through the same repaired destination. The
-  probe's access uses the step-4 short-lived-key pattern or a dedicated
-  read-only key rotated through `secret/tooling/` — an owner decision.
+- *Silence (the freshness threshold):* run-failure alerts do not catch a
+  stopped zerobyte or a paused schedule — no run, no failure event. The
+  freshness rule therefore needs an external probe on its own standing
+  credential. The step-4 setup key does **not** qualify: it is revoked and
+  removed when the rollout ends. The probe's access is an owner choice
+  between two shapes: a **dedicated zerobyte API read-only key with an
+  expiry, stored via the `secret/tooling/` pattern and rotated** on the
+  owner's cadence; or **read-only restic repository access** (restic
+  `snapshots`/`check` inside the zerobyte container, with the repository
+  password held in OpenBao — the append-only posture of the REST server is
+  the owner's to confirm). The concrete probe, matching platform practice: a
+  daily job in the homelab's ofelia scheduler (`JobScheduler`, which already
+  runs a nightly restic integrity check inside the zerobyte container) reads
+  the newest santa snapshot and alerts when it is older than the
+  cadence-aware threshold (26 h nightly, roughly 7 h at the 6-hour cadence)
+  or missing, through the same repaired destination.
 
 **Keep it fresh: recurring reporting.** The freshness rule is a standing
 check, not a one-time gate. The app's runbook defines the cadence (santa's
@@ -191,13 +226,23 @@ A restore runs only on explicit owner order, rehearsal first:
    `restore.rehearsed` become `true` — and the rehearsal evidence (where and
    when it ran) is recorded as references on the restore block; the validator
    rejects a rehearsed flag without evidence.
-2. **Real restore** (prod): restore the chosen snapshot file into the prod
-   volume (placed at the application's database path; the application builds
-   fresh WAL/SHM files on boot), run the integrity check on the restored
-   file, start the container, run the health check again. For cold-copy
-   restores, the quiesced database file set is restored instead. Never
-   restore a snapshot that failed its integrity check without flagging it
-   and proposing the previous one.
+2. **Real restore** (prod), in this order:
+   1. **Stop** the application container (the restore replaces its data —
+      never while the app is running).
+   2. **Quarantine the old data:** move the old database file and its WAL/SHM
+      sidecars (`app.db`, `app.db-wal`, `app.db-shm`) out of the volume (or
+      delete them once the restored copy verifies). An old WAL left in place
+      can replay into the restored snapshot and corrupt it; a restored
+      application builds fresh sidecars only when none are present.
+   3. **Place the restored snapshot** at the application's database path
+      (`app-backup.db` → `app.db`; cold-copy restores place the quiesced
+      database file set instead).
+   4. **Run the integrity check** on the placed file (`PRAGMA
+      integrity_check`, read-only handle) *before* starting anything.
+   5. **Start** the container and run the health check (santa:
+      `/api/health` must answer 200 with status ok and db ok).
+   Never restore a snapshot that failed its integrity check without flagging
+   it and proposing the previous one.
 3. **Cross-tier rule:** a disposable tier's volume (dev, preview) is never a
    restore source or target for prod.
 
@@ -211,17 +256,19 @@ repository, not an excuse to lower the manifest's status.
 
 | Claim | Flips to `current` only when |
 |---|---|
-| `coverage` item | a fresh snapshot (< 26 h) contains its include set; the item records the verified store and include list |
-| `schedule` | read from the live scheduler: verified `cron` and schedule `name` recorded |
-| `retention` | read from the live scheduler: the verified `policy` recorded |
+| `coverage` item | a fresh snapshot (younger than the cadence-aware threshold) contains its include set; the item records the verified store, include list **and evidence references** |
+| `schedule` | read from the live scheduler: verified `cron`, schedule `name` **and evidence references** recorded |
+| `retention` | read from the live scheduler: the verified `policy` **and evidence references** recorded |
 | `restore` | a verified rehearsal against a real snapshot exists (`rehearsed: true` plus evidence references) |
 | `operations.backup` (block) | the coverage, schedule, retention and restore facts above are verified on one pass |
 
-Every `gap` carries a note explaining what is missing or unverified and every
-`current` backup claim carries its evidence — mechanically enforced by
-`tools/validate.py` (a `current` schedule without its cron or name, a
-`current` retention without its policy, a `current` restore without
-`rehearsed`, and `rehearsed: true` without evidence references are all
+Every `gap` carries a note explaining what is missing or unverified, and every
+`current` backup claim carries the fact that makes it verifiable plus its
+evidence references — mechanically enforced by `tools/validate.py` (a
+`current` schedule without its cron, name or evidence, a `current` retention
+without its policy or evidence, a `current` restore without `rehearsed`, a
+`rehearsed: true` or `current` block without evidence references, and a
+`current` coverage item without its store, include set or evidence are all
 rejected). Designed-but-unimplemented values are recorded as `planned`, which
 makes them reviewable without implying they exist.
 
@@ -247,9 +294,11 @@ state on 2026-12-20:
   (volume `secret-santa_secret-santa-data`, WAL mode — to be produced as
   `/data/app-backup.db` by a santa-owned snapshot step that does not exist
   yet), the app-written `/data/ads` media, the operator-managed playlist host
-  directory, and santa's OpenBao KV sub-secrets (platform coverage — see the
-  gaps). The live `app.db` and its WAL/SHM sidecars are not backup inputs
-  under the snapshot method (`-shm` is rebuildable in any case).
+  directory (coverable directly by a zerobyte directory volume over the same
+  host path — an owner option), and santa's OpenBao KV sub-secrets (platform
+  coverage — see the gaps). The live `app.db` and its WAL/SHM sidecars are
+  not backup inputs under the snapshot method (`-shm` is rebuildable in any
+  case).
 - **Disposable:** the preprod preview volume and the dev checkout database.
 - **Coverage:** gap — no santa repository, volume, schedule or task exists in
   zerobyte (fresh read-only inventories 2026-12-20, re-read again at
@@ -270,9 +319,10 @@ state on 2026-12-20:
   add-on.
 - **Monitoring:** planned and concretely specified — per-schedule
   failure/warning notifications (blocked by the broken Discord destination)
-  plus a daily ofelia freshness probe for the 26-hour rule; both need owner
-  decisions (repair/replace the alert channel, place the probe, scope its
-  key).
+  plus a daily ofelia freshness probe with a standing read-only credential
+  (dedicated expiring/rotated zerobyte API key or read-only restic access —
+  owner choice) and a cadence-aware threshold (26 h nightly, roughly 7 h at
+  the optional 6-hour cadence).
 - **Restore:** planned, never rehearsed (no snapshot exists to rehearse
   against); runbook documented in the app repository.
 - **Stale documentation:** the app's ops-data skill describes a nightly prod
@@ -286,27 +336,44 @@ In order, each explicit:
 1. **Consistency method (owner decision):** app-consistent snapshot file
    (recommended, needs the app change below) versus approved cold-copy
    windows.
-2. **PR (secret-santa):** the snapshot step — a maintenance endpoint or
-   script using `db.backup()`/`VACUUM INTO` to write `/data/app-backup.db`
-   via atomic rename, gated on `PRAGMA integrity_check`, callable by the
-   pre-backup webhook; plus the ops-data runbook update to the snapshot
-   method (today it describes coverage that does not exist).
+2. **PR (secret-santa):** the snapshot step — an **authenticated,
+   non-public** maintenance endpoint or script (hook-secret-checked,
+   reachable only from the zerobyte network, never routed through the
+   reverse proxy) using `db.backup()`/`VACUUM INTO` to write
+   `/data/app-backup.db` via atomic rename, gated on
+   `PRAGMA integrity_check`, callable by the pre-backup webhook; plus the
+   ops-data runbook update to the snapshot method **and the ordered restore
+   sequence** (stop → quarantine old db + sidecars → place → integrity
+   check → start → health check).
 3. **PR (selfhosted-deployments):** add `secret-santa_secret-santa-data` as
    an external read-only volume in `Backups/compose.yaml` (exact mount point
-   is the owner's choice).
-4. **Schedule, cadence and retention (owner decision):** candidate A, B and
+   is the owner's choice); if the playlist is to be covered, add its host
+   directory as a second read-only bind in the same PR.
+4. **Webhook configuration (owner order):** add the snapshot endpoint's
+   origin to `WEBHOOK_ALLOWED_ORIGINS` (with the network path from the
+   zerobyte container — compose network or `host.docker.internal:host-gateway`),
+   set `WEBHOOK_TIMEOUT` above the measured snapshot-plus-integrity-check
+   duration, and store/rotate the scoped hook secret via `secret/tooling/`.
+5. **Schedule, cadence and retention (owner decision):** candidate A, B and
    the optional peak-season add-on are on the table (see step 5); the values
    in the manifest are candidates, not standards.
-5. **Owner order (API flow):** create repository `secret-santa-in-pi` (rest
+6. **Owner order (API flow):** create repository `secret-santa-in-pi` (rest
    `http://192.168.1.121:8000`, path `secret-santa`) and the schedule through
    zerobyte's API with a short-lived key from `secret/tooling/zerobyte-admin`
    under a temporary single-path read grant; verify; then revoke the key,
    remove the secret and withdraw the grant.
-6. **Monitoring (owner decisions):** repair or replace the broken Discord
+7. **Monitoring (owner decisions):** repair or replace the broken Discord
    notification destination, route the santa schedule's failure/warning
-   events to it, and place the daily ofelia freshness probe (26-hour rule)
-   with a scoped key.
-7. **Re-verify read-only:** fresh snapshot present with the full include set
-   → flip coverage/schedule/retention to `current` in the manifest; a
-   completed rehearsal with recorded evidence → `restore` follows. Nothing
-   flips before that.
+   events to it, and place the daily ofelia freshness probe with a standing
+   read-only credential (dedicated expiring/rotated zerobyte API key, or
+   read-only restic access with the password held in OpenBao) and the
+   cadence-aware threshold; for cold-copy hooks, treat a failed post-backup
+   start hook as an alert the on-call closes only after the container is
+   verified running again.
+8. **Playlist coverage (owner decision):** a read-only zerobyte directory
+   volume over the playlist host path, a host-file copy, a documented
+   operator procedure, or accepted exposure.
+9. **Re-verify read-only:** fresh snapshot present with the full include set
+   → flip coverage/schedule/retention to `current` in the manifest (with the
+   evidence references the validator now requires); a completed rehearsal
+   with recorded evidence → `restore` follows. Nothing flips before that.

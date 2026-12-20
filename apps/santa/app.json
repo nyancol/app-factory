@@ -562,7 +562,7 @@
           "status": "gap",
           "store": "host path /home/yann/Documents/santa-data/playlist, bind-mounted read-only at /data/playlist (live 2026-12-20)",
           "disposable": false,
-          "note": "operator-managed normal/ + metal/ source material outside every docker volume: a volume snapshot does not cover it (the bind shadows the volume's own empty playlist directory); whether it is backed up at all is an owner decision — a host-file copy or a documented operator procedure, not the zerobyte schedule"
+          "note": "operator-managed normal/ + metal/ source material living on the host, outside the santa prod volume (the bind shadows the volume's own empty playlist directory); the santa volume snapshot does not cover it, but host-directory binds are zerobyte's standard source — coverage options for the owner: a read-only zerobyte directory volume over the same host path, a host-file copy, a documented operator procedure, or accepted exposure"
         },
         {
           "name": "OpenBao KV santa sub-secrets",
@@ -605,9 +605,9 @@
           "repository": "nyancol/secret-santa",
           "path": ".agents/skills/ops-data/SKILL.md"
         },
-        "procedure": "restore the newest green snapshot of the santa volume into an empty temp volume; PRAGMA integrity_check on the restored app-backup.db through a read-only better-sqlite3 handle; place it at /data/app.db (the app builds fresh -wal/-shm files on boot); start the container; https://santa.patates.club/api/health must answer 200 with status ok and db ok; rehearsal first on an empty temp volume with a scratch container, yearly after; cold-copy restores (owner-approved window) restore the quiesced app.db set instead; secret-santa-preprod-data is never a restore source or target for prod; restores run only on explicit owner order",
+        "procedure": "docker stop santa; quarantine the old data (move or delete /data/app.db plus the old /data/app.db-wal and /data/app.db-shm — an old WAL left in place can replay into the restored snapshot); place the restored app-backup.db at /data/app.db (cold-copy restores place the quiesced app.db set instead); PRAGMA integrity_check on the placed file through a read-only better-sqlite3 handle before starting anything; docker start santa; https://santa.patates.club/api/health must answer 200 with status ok and db ok; rehearsal first on an empty temp volume with a scratch container, yearly after; secret-santa-preprod-data is never a restore source or target for prod; restores run only on explicit owner order",
         "rehearsed": false,
-        "note": "the app's ops-data skill documents the sequence but describes the old live-file method and coverage that does not exist — its update to the snapshot method is part of the secret-santa follow-up PR; no restore has ever run against a real santa snapshot because none exists"
+        "note": "the app's ops-data skill documents the sequence but describes the old live-file method and coverage that does not exist — its update to the snapshot method and the ordered stop/quarantine/place/check/start sequence is part of the secret-santa follow-up PR; no restore has ever run against a real santa snapshot because none exists"
       },
       "detail": [
         {
@@ -636,9 +636,14 @@
           "note": "owner decision pending: the recommended method is the app-consistent snapshot file (better-sqlite3 db.backup() or VACUUM INTO, atomic rename, PRAGMA integrity_check gate, triggered by zerobyte's fail-closed pre-backup webhook — the app has no snapshot endpoint today, verified by reading the repository); until that PR lands, the only consistent option is an owner-approved cold-copy window (stop, snapshot, start), which zerobyte's own docs call a blunt strategy; the places schedule uses the live-file pattern and carries the same limitation — its migration is a separate owner-owned follow-up"
         },
         {
+          "name": "webhook rollout requirements",
+          "status": "planned",
+          "note": "owning-repository work before any snapshot-backed run: the snapshot endpoint's origin must be listed in zerobyte's WEBHOOK_ALLOWED_ORIGINS (environment change plus zerobyte restart) with a verified network path from the zerobyte container (compose network or host.docker.internal:host-gateway on Linux); WEBHOOK_TIMEOUT (default 60s) must sit above the measured snapshot-plus-integrity-check duration — measured at rollout, not assumed; the scoped hook secret is stored via secret/tooling/ and rotated on the owner's schedule (zerobyte stores hook header values as plain text in its own configuration, which is why it must stay scoped and rotated); the santa endpoint must be authenticated (hook-secret check) and non-public — reachable only from the zerobyte network, never through the reverse proxy; for cold-copy hooks, a failed post-backup start hook leaves the app stopped: zerobyte marks the run as a warning and the alert is closed only after the container is verified running again"
+        },
+        {
           "name": "freshness reporting and alerting",
           "status": "planned",
-          "note": "concretely specified, owner decisions pending: run failures/warnings route through zerobyte's per-schedule notification system, but the only live destination (discord) is in error state (DNS lookup failure, last checked 2026-12-18) and must be repaired or replaced first; the 26-hour staleness rule additionally needs an external probe — a daily ofelia job (the homelab's JobScheduler, which already runs a nightly restic check inside the zerobyte container) reading the newest santa snapshot (restic snapshots or the zerobyte API) and alerting when it is older than 26 hours or missing; the probe's key is either the short-lived-key pattern or a dedicated read-only key rotated through secret/tooling/; the ops-data skill's freshness cadence (pre-rollback, weekly reliability report, on request) starts once a schedule exists"
+          "note": "concretely specified, owner decisions pending: run failures/warnings route through zerobyte's per-schedule notification system, but the only live destination (discord) is in error state (DNS lookup failure, last checked 2026-12-18) and must be repaired or replaced first; the staleness threshold is cadence-aware — 26 hours fits the nightly candidates, roughly 7 hours the optional 6-hour peak-season cadence; the daily ofelia probe (the homelab's JobScheduler already runs a nightly restic check inside the zerobyte container) reads the newest santa snapshot and alerts past the threshold; its credential cannot be the one-off setup key (revoked and removed after rollout) — the owner chooses a dedicated read-only zerobyte API key with expiry and rotation stored via secret/tooling/, or read-only restic access with the repository password held in OpenBao; the ops-data freshness cadence starts once a schedule exists"
         }
       ]
     },

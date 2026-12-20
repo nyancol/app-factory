@@ -103,8 +103,9 @@ makes the self-test cross-check the schema against the reference draft
 - `gap` entries must explain themselves with a note.
 - Backup evidence rules — a recorded cron must be a five-field cron
   expression; every `current` backup claim (schedule, retention, restore,
-  coverage) must carry the fact that makes it verifiable; and a rehearsed
-  restore flag requires recorded rehearsal evidence.
+  coverage) must carry the fact that makes it verifiable **and its evidence
+  references**; a rehearsed restore flag requires recorded rehearsal
+  evidence.
 
 All of these rules are slug-relative: the second (`brick`) and third
 (`places`) manifests pass the same schema and the same semantic checks as the

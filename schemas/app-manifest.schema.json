@@ -832,6 +832,14 @@
           "type": "boolean",
           "description": "true = the data may be lost without restoring the application (dev, disposable preview data) — never a restore source or target for prod; false = must be preserved."
         },
+        "evidence": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/reference"
+          },
+          "description": "Where the fresh-snapshot verification lives (snapshot id/age read, run record) — required when status is current."
+        },
         "note": {
           "type": "string",
           "maxLength": 512
@@ -842,7 +850,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["status"],
-      "description": "Backup scheduling. status=current only when the schedule was read from the live scheduler; planned = proposed values awaiting owner action. tools/validate.py syntax-checks cron as a five-field expression and requires cron on a current schedule.",
+      "description": "Backup scheduling. status=current only when the schedule was read from the live scheduler; planned = proposed values awaiting owner action. tools/validate.py syntax-checks cron as a five-field expression and requires a current schedule to record its verified cron, name and evidence.",
       "properties": {
         "status": {
           "$ref": "#/$defs/status"
@@ -863,6 +871,14 @@
           "maxLength": 64,
           "description": "IANA timezone the scheduler evaluates the cron in."
         },
+        "evidence": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/reference"
+          },
+          "description": "Where the live-scheduler read lives (API read record, scheduler export) — required when status is current."
+        },
         "note": {
           "type": "string",
           "maxLength": 512
@@ -873,7 +889,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["status"],
-      "description": "Snapshot retention. status=current only when read from the live scheduler; policy is expressed in the scheduler's own vocabulary (e.g. 'keep last 10').",
+      "description": "Snapshot retention. status=current only when read from the live scheduler; policy is expressed in the scheduler's own vocabulary (e.g. 'keep last 10'). A current retention must record its verified policy and evidence (enforced by tools/validate.py).",
       "properties": {
         "status": {
           "$ref": "#/$defs/status"
@@ -886,6 +902,14 @@
           "type": "string",
           "maxLength": 256,
           "description": "Retry behavior on failed runs (non-secret counts and delays)."
+        },
+        "evidence": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/reference"
+          },
+          "description": "Where the live-scheduler read lives — required when status is current."
         },
         "note": {
           "type": "string",

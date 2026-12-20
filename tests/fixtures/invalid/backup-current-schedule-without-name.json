@@ -29,6 +29,13 @@
         "status": "current",
         "cron": "40 03 * * *",
         "timezone": "Europe/Paris",
+        "evidence": [
+          {
+            "repository": "nyancol/example-app",
+            "path": "backup-verification/2026-12-20.md",
+            "note": "live-scheduler read record"
+          }
+        ],
         "note": "a verified cron with no schedule name cannot be re-checked against the live scheduler"
       }
     }

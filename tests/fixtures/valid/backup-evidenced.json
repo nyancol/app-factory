@@ -32,6 +32,13 @@
           "store": "docker volume example-data, snapshot file /data/app-backup.db",
           "include": ["/app-backup.db"],
           "disposable": false,
+          "evidence": [
+            {
+              "repository": "nyancol/example-app",
+              "path": "backup-verification/2026-12-20.md",
+              "note": "fresh-snapshot read: age within the cadence-aware threshold, include set present"
+            }
+          ],
           "note": "app-consistent snapshot, verified fresh on the verification date"
         }
       ],
@@ -39,11 +46,25 @@
         "status": "current",
         "name": "example-backup-to-pi",
         "cron": "40 03 * * *",
-        "timezone": "Europe/Paris"
+        "timezone": "Europe/Paris",
+        "evidence": [
+          {
+            "repository": "nyancol/example-app",
+            "path": "backup-verification/2026-12-20.md",
+            "note": "live-scheduler read record"
+          }
+        ]
       },
       "retention": {
         "status": "current",
-        "policy": "keep last 10"
+        "policy": "keep last 10",
+        "evidence": [
+          {
+            "repository": "nyancol/example-app",
+            "path": "backup-verification/2026-12-20.md",
+            "note": "live-scheduler read record"
+          }
+        ]
       },
       "restore": {
         "status": "current",

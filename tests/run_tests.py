@@ -111,6 +111,15 @@ EXPECTED_FAILURES = {
     "backup-restore-rehearsed-without-evidence.json": [
         "rehearsed: true requires rehearsal evidence references",
     ],
+    "backup-current-coverage-without-evidence.json": [
+        "a 'current' backup coverage item must record evidence references",
+    ],
+    "backup-current-schedule-without-evidence.json": [
+        "a 'current' backup schedule must record evidence references",
+    ],
+    "backup-current-retention-without-evidence.json": [
+        "a 'current' backup retention must record evidence references",
+    ],
 }
 
 
@@ -458,6 +467,30 @@ class ValidatorTests(unittest.TestCase):
             {"status": "current", "note": "n",
              "coverage": [{"name": "db", "status": "current"}]},
             "a 'current' backup coverage item must record its verified store and include set",
+        )
+        # every current claim also needs its evidence references
+        evidence = [{
+            "repository": "nyancol/example-app",
+            "path": "backup-verification/2026-12-20.md",
+            "note": "verification record",
+        }]
+        expect_rule(
+            {"status": "gap", "note": "n",
+             "schedule": {"status": "current", "cron": "40 03 * * *", "name": "example-backup-to-pi"}},
+            "a 'current' backup schedule must record evidence references",
+        )
+        expect_rule(
+            {"status": "gap", "note": "n",
+             "retention": {"status": "current", "policy": "keep last 10"}},
+            "a 'current' backup retention must record evidence references",
+        )
+        expect_rule(
+            {"status": "current", "note": "n",
+             "coverage": [{
+                 "name": "db", "status": "current",
+                 "store": "docker volume example-data", "include": ["/app-backup.db"],
+             }]},
+            "a 'current' backup coverage item must record evidence references",
         )
         # the positive case: a fully evidenced current backup block passes
         evidenced = json.loads((FIXTURES_VALID / "backup-evidenced.json").read_text())

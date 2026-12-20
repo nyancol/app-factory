@@ -29,7 +29,15 @@
         {
           "name": "prod database",
           "status": "current",
-          "note": "claims a fresh snapshot contains its data but names no store and no include set — nothing a fresh read could confirm"
+          "store": "docker volume example-data, snapshot file /data/app-backup.db",
+          "evidence": [
+            {
+              "repository": "nyancol/example-app",
+              "path": "backup-verification/2026-12-20.md",
+              "note": "fresh-snapshot read: newest snapshot age and file list"
+            }
+          ],
+          "note": "claims a fresh snapshot contains its data but names no include set — the verification cannot say what the snapshot must contain"
         }
       ]
     }
