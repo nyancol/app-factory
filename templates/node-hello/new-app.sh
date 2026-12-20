@@ -7,6 +7,10 @@
 #   1. Copies the app payload (templates/node-hello/app/) to the target
 #      directory — a fresh application repository checkout — substituting
 #      the placeholder name: `hello` -> <slug>, `Hello` -> <display-name>.
+#      The payload includes the base agent-skills set
+#      (.agents/skills/*/SKILL.md — the ops runbooks every factory app is
+#      born with), which land in the new repo with the placeholder
+#      substituted and must be specialized to the app during onboarding.
 #      Default target: ~/Documents/<slug>; refuses to overwrite.
 #   2. Writes the app-factory manifest for the new app to
 #      apps/<slug>/app.json in the app-factory checkout that contains this
@@ -124,4 +128,6 @@ echo ""
 echo "==> next steps:"
 echo "    1. python3 tools/validate.py apps/$SLUG/app.json   # from the app-factory checkout"
 echo "    2. cd $TARGET && node --test && npm start          # smoke + local run"
-echo "    3. follow templates/node-hello/ONBOARDING.md for the full factory flow"
+echo "    3. specialize $TARGET/.agents/skills/*/SKILL.md — the shipped"
+echo "       ops runbooks still speak the 'hello' placeholder"
+echo "    4. follow templates/node-hello/ONBOARDING.md for the full factory flow"

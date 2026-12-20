@@ -24,6 +24,7 @@ manifests but stays inside the template as the worked starting point.
 | Container story — multi-stage Dockerfile (build stage runs the smoke gate), version-pinned base image, non-root uid, healthcheck; compose.yaml matching the selfhosted-deployments conventions (external `caddy_public`/`openbao_default` networks, named volume, env-driven `PORT`, no host ports, no secret-bearing values referenced) | `Dockerfile`, `compose.yaml` |
 | Ops hygiene — structured JSON logs to stdout, request logging, JSON error handling, graceful shutdown exceeding compose's `stop_grace_period` | `lib/log.mjs`, `server.mjs` |
 | CI gate — smoke suite + Docker build, third-party actions pinned by commit SHA | `.github/workflows/ci.yml` |
+| Base agent-skills set — the eight `.agents/skills/*/SKILL.md` runbooks every factory app is born with (ops router, dev-env, data, observe, preview, incident, runner, ship), generic material that still speaks the `hello` placeholder | `.agents/skills/` |
 
 Design choices follow the strongest existing precedent and are recorded in
 the example manifest's notes; the notable ones:
@@ -47,6 +48,7 @@ templates/node-hello/
 ├── app.json         example manifest, placeholder slug 'hello' (validates)
 ├── new-app.sh       the scaffolder: copy + placeholder substitution
 └── app/             the application payload (becomes the new app's repository)
+    └── .agents/skills/  the base ops skill set (specialize during onboarding)
 ```
 
 ## Instantiate a new app
@@ -87,3 +89,7 @@ to copy when the app needs it:
   secret scan, SAST) — copy the santa shape when the app gains dependencies.
 - **Real data model/routes** — the demo store exists to make the backup
   pattern end-to-end demonstrable, not to be kept.
+- **Per-app skill helper scripts and the OpenSpec pack** — the shipped
+  skills are runbooks only; the preprod/observe helper scripts and the
+  OpenSpec workflow (santa/brick, not places) are copied from the
+  reference apps when the app adopts them.
