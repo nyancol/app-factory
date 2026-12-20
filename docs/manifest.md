@@ -156,12 +156,19 @@ only records the agreed routes and never applies anything (see
 Routes follow the shared status vocabulary with the discipline of
 `operations.backup`: `current` means the live route was verified — the
 hostname resolves and the tunnel serves it — and then the route must carry
-evidence references whose `verified` field records the verification date;
-`planned` means the agreed route is not live yet (no evidence, no live
-claim); `gap` means missing or unverified and must explain itself with a
-note. Routes are never recorded ahead of verified reality: a planned route
-stays planned until a fresh verification passes and its dated evidence is
-recorded.
+evidence references that each record their verification date (`verified`)
+and cite a source; `planned` means the agreed route is not live yet (no
+evidence, no live claim); `gap` means missing or unverified and must
+explain itself with a note. Routes are never recorded ahead of verified
+reality: a planned route stays planned until a fresh verification passes
+and its dated evidence is recorded.
+
+Evidence comes in two shapes, mirroring the repository's conventions: a
+repository record (`repository` + `path`, the usual pointer) or a direct
+live read (`kind` + `label` + `location`, the `verification.sources`
+vocabulary — for evidence that lives in a dashboard or a probe rather than
+in a file, such as an owner-provided tunnel ingress list or a baseline
+HTTP check). The validator rejects entries that cite neither.
 
 ## Secret handling
 
@@ -243,7 +250,8 @@ Cross-field consistency rules enforced beyond the schema:
   unique within the manifest and across all app manifests in the
   repository; its `target` must be `http://caddy:<port>` (1-65535); and a
   `current` exposure route requires `evidence` references that each record
-  a verification date.
+  a verification date and cite a source — a repository record
+  (`repository` + `path`) or a live read (`kind` + `label`).
 
 ## Validation
 

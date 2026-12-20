@@ -1,0 +1,55 @@
+{
+  "$schema": "../../../schemas/app-manifest.schema.json",
+  "manifest_version": 1,
+  "application": {
+    "slug": "example",
+    "name": "Example App",
+    "repository": "nyancol/example-app",
+    "owners": [{ "kind": "github", "id": "nyancol" }]
+  },
+  "environments": {
+    "prod": {
+      "status": "planned",
+      "secrets": {
+        "openbao": {
+          "kv_mount": "secret",
+          "kv_prefix": "example/prod",
+          "sources": [
+            { "name": "app", "fields": ["app_origin", "session_secret"], "status": "planned" }
+          ]
+        }
+      }
+    }
+  },
+  "operations": {
+    "exposure": {
+      "prod": {
+        "status": "planned",
+        "routes": [
+          {
+            "hostname": "example-app.patates.club",
+            "target": "http://caddy:8080",
+            "status": "planned",
+            "evidence": [
+              {
+                "verified": "2026-12-20",
+                "note": "fixture: an evidence entry with no citation — neither a repository record (repository + path) nor a live read (kind + label)"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "verification": {
+    "date": "2026-12-20",
+    "sources": [
+      {
+        "kind": "doc",
+        "label": "onboarding plan",
+        "location": "docs/manifest.md",
+        "detail": "fixture: exposure evidence must cite a source (repository record or live read)"
+      }
+    ]
+  }
+}

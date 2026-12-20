@@ -555,26 +555,58 @@
     },
     "exposure": {
       "prod": {
-        "status": "planned",
-        "note": "owner decision on record (item 66): the prod public hostname moves to the locally-managed cloudflared tunnel — the ingress lives in git in nyancol/selfhosted-deployments and is applied by the standard Arcane sync + ReverseProxy redeploy (app-factory never applies anything); pending before anything here is live: the tunnel migration in selfhosted-deployments and the one-time DNS CNAMEs for the 5 new hostnames",
+        "status": "current",
+        "note": "the prod public hostname is live and public today, owner-verified from the Cloudflare Zero Trust dashboard ingress list on 2026-12-20 — but still UI-managed: the git adoption migration (ingress into nyancol/selfhosted-deployments, applied by the standard Arcane sync + ReverseProxy redeploy) is in flight under item 66, and a post-migration verification evidence entry will be added once the locally-managed switch is done",
         "routes": [
           {
             "hostname": "places.patates.club",
             "target": "http://caddy:8093",
-            "status": "planned",
-            "note": "planned per owner decision (item 66): the route is not live yet — pending the tunnel migration in selfhosted-deployments and the one-time DNS CNAMEs for the 5 new hostnames; it may only be recorded current after the live route is verified with dated evidence"
+            "status": "current",
+            "note": "live since the owner-verified 2026-12-20 Zero Trust dashboard ingress list (item 66): public today but still UI-managed — the git adoption migration is in flight, and a post-migration verification evidence entry will be added once the locally-managed switch is done",
+            "evidence": [
+              {
+                "kind": "live_config",
+                "label": "owner-provided live ingress list (Cloudflare Zero Trust dashboard)",
+                "location": "Cloudflare Zero Trust dashboard, tunnel public hostnames",
+                "verified": "2026-12-20",
+                "note": "the hostname is in the owner-verified live ingress list with target http://caddy:8093"
+              },
+              {
+                "kind": "endpoint",
+                "label": "coordinator baseline HTTP check",
+                "location": "https://places.patates.club",
+                "verified": "2026-12-20",
+                "note": "HTTP 200 — prod baseline"
+              }
+            ]
           }
         ]
       },
       "preprod": {
-        "status": "planned",
-        "note": "owner decision on record (item 66): the preprod public hostname moves to the locally-managed cloudflared tunnel — the ingress lives in git in nyancol/selfhosted-deployments and is applied by the standard Arcane sync + ReverseProxy redeploy (app-factory never applies anything); pending before anything here is live: the tunnel migration in selfhosted-deployments and the one-time DNS CNAMEs for the 5 new hostnames",
+        "status": "current",
+        "note": "the preprod public hostname is live and public today, owner-verified from the Cloudflare Zero Trust dashboard ingress list on 2026-12-20 — but still UI-managed: the git adoption migration (ingress into nyancol/selfhosted-deployments, applied by the standard Arcane sync + ReverseProxy redeploy) is in flight under item 66, and a post-migration verification evidence entry will be added once the locally-managed switch is done",
         "routes": [
           {
             "hostname": "places-staging.patates.club",
             "target": "http://caddy:8092",
-            "status": "planned",
-            "note": "planned per owner decision (item 66): the route is not live yet — pending the tunnel migration in selfhosted-deployments and the one-time DNS CNAMEs for the 5 new hostnames; it may only be recorded current after the live route is verified with dated evidence"
+            "status": "current",
+            "note": "live since the owner-verified 2026-12-20 Zero Trust dashboard ingress list (item 66): public today but still UI-managed — the git adoption migration is in flight, and a post-migration verification evidence entry will be added once the locally-managed switch is done",
+            "evidence": [
+              {
+                "kind": "live_config",
+                "label": "owner-provided live ingress list (Cloudflare Zero Trust dashboard)",
+                "location": "Cloudflare Zero Trust dashboard, tunnel public hostnames",
+                "verified": "2026-12-20",
+                "note": "the hostname is in the owner-verified live ingress list with target http://caddy:8092"
+              },
+              {
+                "kind": "endpoint",
+                "label": "coordinator baseline HTTP check",
+                "location": "https://places-staging.patates.club",
+                "verified": "2026-12-20",
+                "note": "HTTP 502 — the preprod container is currently stopped (the preview slot only runs while a preview is requested); pre-existing and unrelated to this work"
+              }
+            ]
           }
         ]
       }
@@ -929,6 +961,18 @@
         "label": "owner practices",
         "location": "nyancol/selfhosted-deployments/.agents/skills/potatoid-operator/SKILL.md",
         "detail": "30-day secret expiry (2026-12-08), zero-downtime overlap rotation, per-consumer KV convention, standard app onboarding (2026-12-11), shared-client split pattern (learned from brick, 2026-12-12); treated as owner policy, not universal fact"
+      },
+      {
+        "kind": "live_config",
+        "label": "owner-provided tunnel ingress list (exposure)",
+        "location": "Cloudflare Zero Trust dashboard",
+        "detail": "the owner-verified live public-hostname list for the Cloudflare tunnel, 2026-12-20: places.patates.club → http://caddy:8093 (prod) and places-staging.patates.club → http://caddy:8092 (preprod); the routes are live but still UI-managed — the git adoption migration is in flight under item 66"
+      },
+      {
+        "kind": "endpoint",
+        "label": "coordinator baseline HTTP check (exposure)",
+        "location": "https://places.patates.club, https://places-staging.patates.club",
+        "detail": "coordinator baseline 2026-12-20: the prod hostname answered 200; the staging hostname answered 502 (the preprod container is currently stopped — pre-existing, unrelated to this work)"
       }
     ]
   }

@@ -49,6 +49,13 @@
                 "note": "ingress entry for the hostname with the caddy listener target"
               },
               {
+                "kind": "endpoint",
+                "label": "baseline HTTP check",
+                "location": "https://example-app.patates.club",
+                "verified": "2026-12-20",
+                "note": "HTTP 200 through the tunnel"
+              },
+              {
                 "repository": "nyancol/example-app",
                 "path": "docs/route-verification/2026-12-20.md",
                 "verified": "2026-12-20",

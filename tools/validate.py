@@ -27,7 +27,9 @@ schemas/app-manifest.schema.json plus app-factory semantic rules:
       unique within the manifest and across ALL app manifests in the
       repository, and their targets must be http://caddy:<port> (the
       ReverseProxy Caddy listener, port 1-65535); a 'current' route must
-      carry evidence references that each record their verification date.
+      carry evidence references that each record their verification date
+      and cite a source -- a repository record (repository + path) or a
+      live read (kind + label, the verification.sources vocabulary).
 
 Environment model: dev / preprod / prod only. preprod is the single test
 tier; the existing name is canonical and must not be renamed to "test"
@@ -539,22 +541,41 @@ def semantic_checks(manifest, errors):
                             (f"{route_pointer}/target",
                              f"exposure target port {port} is outside the valid range 1-65535")
                         )
-                if route.get("status") == "current":
-                    evidence = route.get("evidence") or []
-                    if not evidence:
+                if route.get("status") == "current" and not route.get("evidence"):
+                    errors.append(
+                        (route_pointer,
+                         "a 'current' exposure route must record evidence references "
+                         "(the verification of the live route)")
+                    )
+                for evidence_index, entry in enumerate(route.get("evidence") or []):
+                    if not isinstance(entry, dict):
+                        continue  # the schema reports the type error
+                    verified = entry.get("verified")
+                    if not verified or _ISO_DATE.fullmatch(str(verified)) is None:
                         errors.append(
-                            (route_pointer,
-                             "a 'current' exposure route must record evidence references "
-                             "(the verification of the live route)")
+                            (f"{route_pointer}/evidence/{evidence_index}",
+                             "exposure evidence must carry a verification date ('verified': YYYY-MM-DD)")
                         )
-                    for evidence_index, entry in enumerate(evidence):
-                        verified = entry.get("verified") if isinstance(entry, dict) else None
-                        if not verified or _ISO_DATE.fullmatch(str(verified)) is None:
-                            errors.append(
-                                (f"{route_pointer}/evidence/{evidence_index}",
-                                 "evidence on a 'current' exposure route must carry a verification "
-                                 "date ('verified': YYYY-MM-DD)")
-                            )
+                    has_repository = bool(entry.get("repository"))
+                    has_path = bool(entry.get("path"))
+                    has_kind = bool(entry.get("kind"))
+                    if has_repository and not has_path:
+                        errors.append(
+                            (f"{route_pointer}/evidence/{evidence_index}",
+                             "a repository evidence reference must carry both 'repository' and 'path'")
+                        )
+                    elif not has_repository and not has_kind:
+                        errors.append(
+                            (f"{route_pointer}/evidence/{evidence_index}",
+                             "exposure evidence must cite a source: a repository record "
+                             "('repository' + 'path') or a live read ('kind' + 'label')")
+                        )
+                    elif has_kind and not entry.get("label"):
+                        errors.append(
+                            (f"{route_pointer}/evidence/{evidence_index}",
+                             "a live-read exposure evidence entry must carry a 'label' "
+                             "(the verification.sources vocabulary)")
+                        )
 
 
 # --------------------------------------------------------------------------

@@ -1037,9 +1037,9 @@
     },
     "exposure_evidence": {
       "type": "object",
-      "description": "One evidence reference for an exposure route or tier: the usual repository+path pointer plus the UTC date the claim was verified. Non-secret reference only; the verification date is required so a current route's evidence is checkable, not an undated promise.",
+      "description": "One evidence reference for an exposure route or tier. Two shapes, mirroring the repository's existing conventions: a repository record (repository + path, the usual pointer) or a direct live read (kind + label + location, the verification.sources vocabulary — for evidence that lives in a dashboard or a probe, not in a file). Either way the entry carries the UTC date it was verified, so a current route's evidence is checkable, not an undated promise. Non-secret reference only.",
       "additionalProperties": false,
-      "required": ["repository", "path", "verified"],
+      "required": ["verified"],
       "properties": {
         "repository": {
           "type": "string",
@@ -1055,6 +1055,19 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 128
+        },
+        "kind": {
+          "enum": ["repo", "api", "endpoint", "live_config", "doc"],
+          "description": "For a live-read entry: the same kind vocabulary as verification.sources. tools/validate.py requires a kind entry to carry a label, and a repository entry to carry both repository and path."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "location": {
+          "type": "string",
+          "maxLength": 256
         },
         "verified": {
           "type": "string",

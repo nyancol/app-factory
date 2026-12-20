@@ -147,6 +147,15 @@ EXPECTED_FAILURES = {
         "is already recorded in apps/santa/app.json",
         "unique across all app manifests",
     ],
+    "exposure-evidence-without-source.json": [
+        "must cite a source",
+    ],
+    "exposure-evidence-repository-without-path.json": [
+        "must carry both 'repository' and 'path'",
+    ],
+    "exposure-evidence-kind-without-label.json": [
+        "must carry a 'label'",
+    ],
 }
 
 
@@ -932,6 +941,26 @@ class ValidatorTests(unittest.TestCase):
             )]}},
             "must carry a verification date",
         )
+        # every evidence entry cites a source: a repository record or a
+        # live read (the verification.sources vocabulary)
+        expect_rule(
+            {"prod": {"status": "planned", "routes": [route(
+                evidence=[{"verified": "2026-12-20", "note": "undated promise"}],
+            )]}},
+            "must cite a source",
+        )
+        expect_rule(
+            {"prod": {"status": "planned", "routes": [route(
+                evidence=[{"repository": "nyancol/example-app", "verified": "2026-12-20"}],
+            )]}},
+            "must carry both 'repository' and 'path'",
+        )
+        expect_rule(
+            {"prod": {"status": "planned", "routes": [route(
+                evidence=[{"kind": "endpoint", "verified": "2026-12-20"}],
+            )]}},
+            "must carry a 'label'",
+        )
         # the generic gap rule reaches into exposure routes
         expect_rule(
             {"prod": {"status": "planned", "routes": [route(status="gap")]}},
@@ -1082,8 +1111,14 @@ class SchemaTests(unittest.TestCase):
         self.assertEqual(route["required"], ["hostname", "target", "status"])
         self.assertEqual(route["properties"]["target"]["pattern"], "^http://caddy:[0-9]{1,5}$")
         evidence = schema["$defs"]["exposure_evidence"]
-        self.assertEqual(evidence["required"], ["repository", "path", "verified"])
-        self.assertEqual(evidence["properties"]["verified"]["pattern"], "^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+        self.assertEqual(evidence["required"], ["verified"])
+        self.assertEqual(
+            evidence["properties"]["verified"]["pattern"], "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        )
+        self.assertEqual(
+            evidence["properties"]["kind"]["enum"],
+            schema["$defs"]["verification"]["properties"]["sources"]["items"]["properties"]["kind"]["enum"],
+        )
 
 
 class ReferenceImplementationCrossCheck(unittest.TestCase):
