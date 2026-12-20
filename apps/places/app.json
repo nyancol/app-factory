@@ -555,7 +555,7 @@
     },
     "backup": {
       "status": "current",
-      "note": "Places is the positive backup case: an enabled zerobyte schedule snapshots the prod SQLite volume nightly to a Pi-side rest repository, and the newest snapshot was verified fresh on the verification date — unlike santa and brick, whose coverage is absent; the nuance lives in the detail items (failure streak, unverified restore)",
+      "note": "Places is the positive backup case: an enabled zerobyte schedule snapshots the prod SQLite volume nightly to a Pi-side rest repository, and the newest snapshot was verified fresh on the verification date — brick's coverage is absent while santa's rollout was applied too (2026-12-20); the nuance lives in the detail items (failure streak, unverified restore)",
       "evidence": [
         {
           "repository": "nyancol/1001-restaurants",
@@ -570,7 +570,7 @@
         {
           "repository": "nyancol/selfhosted-deployments",
           "path": "Backups/PROVISIONING.md",
-          "note": "why the production provisioning scope stayed LGTM-only at the last apply (the santa entries merged since are merged desired state, not applied) and why the live Places values must never be guessed (the REST path is places, not places-data)"
+          "note": "why the production provisioning scope stayed LGTM-only before santa's owner-approved apply of 2026-12-20 (the santa entries are now applied — zerobyte container recreated 10:55:10Z) and why the live Places values must never be guessed (the REST path is places, not places-data)"
         }
       ],
       "detail": [
