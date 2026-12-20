@@ -72,8 +72,11 @@ follow-up, out of scope for an app's first instantiation.)
   WAL/SHM sidecars stay out of the include set entirely — under this method
   they are not backup inputs, and `-shm` is rebuildable in every case.
   The snapshot step itself is application code: an endpoint or script in the
-  application repository, proposed by PR (santa has none today — verified by
-  reading the repository).
+  application repository, proposed by PR (santa's is open as secret-santa
+  PR #66 — head `48133aeb4d11c2e52d7253e97a786f638be5ec54`, branch
+  `feat/backup-snapshot-endpoint`, CI/SAST green, not merged: still nothing
+  on main and nothing running; verified by reading the repository and the
+  PR).
 - **Approved cold-copy window (fallback).** Stop the application container,
   snapshot the quiescent database files, start it again. No application
   change, and genuinely consistent — but it trades prod downtime for
@@ -112,6 +115,14 @@ in the owning repositories' follow-up work):
   container/network, never routed through the reverse proxy (santa's
   instantiation: internal `POST http://santa:3000/api/v1/backup/snapshot`
   over a shared Docker network, with `WEBHOOK_ALLOWED_ORIGINS=http://santa:3000`).
+  On 2026-12-20 the owner chose to **block the public Caddy path first**: a
+  ReverseProxy PR is being prepared to return 404 for
+  `/api/v1/backup/snapshot` on the public santa prod and staging sites (the
+  santa Caddyfile upstreams `:8094`/`:8095` currently pass every path
+  through) while the direct internal zerobyte → santa traffic stays allowed.
+  The block is not merged or live yet, and the public Caddy fallback (PR
+  #66's alternative of calling the webhook through the public site) is not
+  approved.
 
 Which method an app uses is an owner decision recorded in its manifest.
 Credentials are real and permanent parts of this design — repository
@@ -189,7 +200,15 @@ is involved at any point:
    sit in the live project directory while the zerobyte provisioning
    remains unapplied until a separate explicit owner manual redeploy, and
    the precondition stays resolved exactly as long as the policy stays
-   `never`.
+   `never`. Re-read 2026-12-20T10:10Z (read-only): the policy still holds
+   (autoSync true, syncInterval 5, project running) and the automatic file
+   sync has since advanced lastSyncCommit again to
+   `d57773914ce21bb5cdb7ad6dddaedcf2ae70921f` — the deployments main as of
+   the 2026-12-20T08:03:52Z revert commit, which includes the post-merge
+   docs update PR #11 (merged 2026-12-20T00:55:05Z as
+   `69111a24ee9aff0bd1ee9f92fc8098d0c9ee3616`) — with no redeploy and the
+   zerobyte container unchanged: the file sync keeps landing merged
+   commits while the provisioning stays unapplied.
    Arcane API facts are taken from
    the live OpenAPI spec of the running instance (v3.3.1, `/api/agents/0/...`
    paths — the deployments repo's canonical arcane skill still documents
@@ -376,7 +395,8 @@ state on 2026-12-20:
 - **Must preserve:** an application-consistent snapshot of the prod database
   (volume `secret-santa_secret-santa-data`, WAL mode — to be produced as
   `/data/app-backup.db` by a santa-owned snapshot step that does not exist
-  yet), the app-written `/data/ads` media, and santa's OpenBao KV sub-secrets
+  yet; the step is proposed by secret-santa PR #66, open, not merged), the
+  app-written `/data/ads` media, and santa's OpenBao KV sub-secrets
   (platform coverage — see the gaps). The playlist host directory is the one
   **decided exclusion**: on 2026-12-20 the owner accepted no playlist backup
   (an accepted exposure, not coverage — no playlist mount or include set in
@@ -389,7 +409,9 @@ state on 2026-12-20:
   00:49Z — the zerobyte container was still the same one, running, with
   unchanged mounts and no santa path, and the 00:52:34Z automatic file
   sync brought the merged files into the project directory without any
-  redeploy) and the volume is not mounted into
+  redeploy; re-read once more at 10:10Z — still no redeploy, container and
+  mounts unchanged, the Backup file sync now on the post-docs-merge main)
+  and the volume is not mounted into
   zerobyte. The merges themselves created no backup, job, schedule, secret
   or restore evidence. A
   conflicting operator report claiming nightly santa snapshots into
@@ -399,9 +421,10 @@ state on 2026-12-20:
 - **Consistency method:** selected by the owner on 2026-12-20 — the
   app-consistent snapshot file (better-sqlite3 `db.backup()`/`VACUUM INTO` to
   an atomically renamed snapshot file, integrity check as the gate, wired via
-  zerobyte's fail-closed pre-backup webhook). It stays planned until the
-  `secret-santa` PR lands and a real snapshot and rehearsal verify it; until
-  then the only consistent option is an owner-approved cold-copy window.
+  zerobyte's fail-closed pre-backup webhook). It stays planned until
+  secret-santa PR #66 (open, not merged) lands and a real snapshot and
+  rehearsal verify it; until then the only consistent option is an
+  owner-approved cold-copy window.
 - **Schedule / retention:** selected by the owner on 2026-12-20 — candidate A
   (nightly 03:40 Europe/Paris, keepLast 10); recorded as a decision, not a
   live fact, until the owner creates the zerobyte job and the values are read
@@ -440,7 +463,7 @@ if they are ever lost).
 resources and any apply stay separately owner-approved; per-item merge
 status noted):**
 
-1. **PR (secret-santa) — still to open:** the snapshot step — an **authenticated,
+1. **PR (secret-santa) — open (PR #66, not merged):** the snapshot step — an **authenticated,
    non-public** maintenance endpoint at
    `POST /api/v1/backup/snapshot` (reachable only from the zerobyte network,
    never routed through the reverse proxy) that verifies the
@@ -451,13 +474,19 @@ status noted):**
    fsync and atomic rename, gated on `PRAGMA integrity_check`; plus the
    ops-data runbook update to the snapshot method **and the ordered restore
    sequence** (stop → quarantine old db + sidecars → place → integrity
-   check → start → health check).
+   check → start → health check). Status: OPEN at head
+   `48133aeb4d11c2e52d7253e97a786f638be5ec54` (branch
+   `feat/backup-snapshot-endpoint`), CI/SAST green, the coordinator
+   reproduced its 43 focused tests — not merged, so no snapshot endpoint on
+   main and nothing running.
 2. **PRs (selfhosted-deployments) — merged:** the compose mount
    (`secret-santa_secret-santa-data` external, read-only) **and** the
    `Backups/provisioning.json` entries for the santa repository and volume
    merged on main (PR #10, 2026-12-20T00:47:49Z, merge commit
    `3246959f0fd6b447988ae209736902f074791946`, approved head
-   `3dd2442e67008a4547e9afa0569d659ca9a48350`) — merged desired state,
+   `3dd2442e67008a4547e9afa0569d659ca9a48350`), plus the post-merge docs
+   update (PR #11, merged 2026-12-20T00:55:05Z as
+   `69111a24ee9aff0bd1ee9f92fc8098d0c9ee3616`) — merged desired state,
    not applied: the production provisioning scope at the last apply is
    LGTM-only, the nine UI-managed resources stay UI-managed, no santa
    resource exists, and the automatic main-merge apply was canceled.
@@ -488,17 +517,32 @@ status noted):**
    status success, still no redeploy, container unchanged) — a merge may
    sync files automatically, but the provisioning
    applies only on this explicit owner manual redeploy while the policy
-   stays `never`.
+   stays `never`. Re-read 10:10Z: the policy still holds, the container is
+   unchanged, and lastSyncCommit has advanced again to
+   `d57773914ce21bb5cdb7ad6dddaedcf2ae70921f` (the main as of the
+   08:03:52Z revert, which includes docs PR #11 of 00:55:05Z) — still no
+   redeploy and no provisioning apply.
 4. **Webhook configuration (fixed integration contract):** the zerobyte
    pre-backup webhook POSTs internally to
    `http://santa:3000/api/v1/backup/snapshot` over a shared Docker network;
-   zerobyte needs `WEBHOOK_ALLOWED_ORIGINS=http://santa:3000` (env change
-   plus restart) and `WEBHOOK_TIMEOUT` >=60 s pending post-deploy
-   measurement; the request carries `Authorization: Bearer
-   <SNAPSHOT_HOOK_TOKEN>`; the app-side token is staged as a pre-apply
+   `WEBHOOK_ALLOWED_ORIGINS=http://santa:3000` and `WEBHOOK_TIMEOUT` >=60 s
+   are already merged desired state in `Backups/compose.yaml` (declared in
+   the Arcane project env too) but absent from the running container
+   (started 2026-12-19T18:51:37Z) — they take effect at the owner's explicit
+   manual redeploy, with the timeout measured then; the request carries
+   `Authorization: Bearer <SNAPSHOT_HOOK_TOKEN>`; the app-side token is
+   staged as a pre-apply
    owner/operator action in the OpenBao path `secret/santa/prod/backup`
    (field `hook_secret`), fail-closed when unset — the token value and the
    zerobyte-side header-injection step stay out of every repository and PR.
+   **Public-path block first (owner decision, 2026-12-20):** the owner chose
+   to block the public Caddy path before the endpoint can go live — a
+   ReverseProxy PR is being prepared to return 404 for
+   `/api/v1/backup/snapshot` on the public santa prod and staging sites
+   while the direct internal zerobyte → santa traffic stays allowed; it is
+   not merged or live yet, and the public Caddy fallback (PR #66's
+   alternative of calling the webhook through the public site) is not
+   approved.
 5. **Owner-managed job settings (browser UI, valid manual option):** create
    the santa backup job with the selected cron, include/exclude paths,
    keepLast-10 retention, pre/post webhooks and notification routing; only
