@@ -153,18 +153,20 @@ is involved at any point:
    application of the santa entries is itself an explicit owner approval
    through this manual flow — an automatic apply-on-merge pipeline was
    explicitly dropped and is not proposed.
-   **Merge is not inert under the current policy:** the zerobyte stack's
-   Backup sync is verified (read-only, 2026-12-20T00:40Z, Arcane v3.3.1
-   `GET /api/agents/0/gitops/syncs`, sync id
-   `22dede6a-b271-4f27-a422-fc5664c7f876`) as autoSync=true, syncInterval=5
-   minutes, redeployPolicy=running, redeployAfterSync=false,
-   pullImageAfterSync=false. Merging the deployments PR can therefore
-   trigger the next sync and apply the santa entries (including restic
-   init) on merge. Before any merge, either switch the zerobyte stack's
-   sync policy to the approved manual policy, or obtain explicit owner
-   approval for apply-on-merge — a merge is never presented as inert under
-   the current policy, and the live policy is not changed from here (the
-   deployments PR is blocked on this owner decision).
+   **Merge precondition — resolved (2026-12-20):** the earlier read
+   (00:40Z, Arcane v3.3.1, sync id
+   `22dede6a-b271-4f27-a422-fc5664c7f876`) had shown the Backup sync as
+   autoSync=true, syncInterval=5 minutes, redeployPolicy=running — a merge
+   could then apply the santa entries (including restic init) on its own.
+   The owner chose disable-auto-redeploy-first, and the coordinator changed
+   only the Backup sync's redeployPolicy to `never` at 00:42Z, verified
+   live with all core settings unchanged and the project running. With the
+   policy at `never`, a merge may still sync files automatically
+   (autoSync every 5 minutes), but the zerobyte provisioning applies only
+   after a separate explicit owner manual redeploy while the policy remains
+   `never` — a merge is no longer able to apply anything on its own, and
+   the precondition stays resolved exactly as long as the policy stays
+   `never`.
    Arcane API facts are taken from
    the live OpenAPI spec of the running instance (v3.3.1, `/api/agents/0/...`
    paths — the deployments repo's canonical arcane skill still documents
@@ -436,15 +438,11 @@ production resources or any apply):**
    project redeploy/recreate, and verifies runtime, health and the exact
    resource delta (santa repository `secret-santa-in-pi` and volume healthy,
    nine pre-existing resources untouched). No zerobyte API key is involved.
-   **Precondition (merge is not inert):** the Backup sync is currently
-   autoSync=true every 5 minutes with redeployPolicy=running, redeployAfterSync=false
-   (verified read-only 2026-12-20T00:40Z, sync id
-   `22dede6a-b271-4f27-a422-fc5664c7f876`), so a merge can trigger the next
-   sync and apply the santa entries (including restic init) on its own —
-   switch the zerobyte stack's sync policy to the approved manual policy
-   before merge, or obtain explicit owner approval for apply-on-merge; the
-   live policy is not changed from here (the deployments PR is blocked on
-   this decision).
+   **Precondition resolved (2026-12-20):** the Backup sync's redeployPolicy
+   was changed from running to never (owner decision, coordinator-applied
+   and live-verified at 00:42Z) — a merge may sync files automatically, but
+   the provisioning applies only on this explicit owner manual redeploy
+   while the policy stays `never`.
 4. **Webhook configuration (fixed integration contract):** the zerobyte
    pre-backup webhook POSTs internally to
    `http://santa:3000/api/v1/backup/snapshot` over a shared Docker network;

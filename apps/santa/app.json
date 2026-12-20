@@ -643,7 +643,7 @@
         {
           "name": "apply precondition (Backup auto-sync)",
           "status": "planned",
-          "note": "the zerobyte stack's Arcane sync is NOT inert on merge: read-only Arcane v3.3.1 read at 2026-12-20T00:40Z (GET /api/agents/0/gitops/syncs) shows Backup (sync id 22dede6a-b271-4f27-a422-fc5664c7f876) with autoSync true, syncInterval 5 minutes, redeployPolicy running, redeployAfterSync false, pullImageAfterSync false and lastSyncCommit 462863c1b4be94c22665c18f5c95a1e71ecf1279, so merging the deployments PRs can trigger the next sync and apply the santa provisioning entries (including restic init) on merge; before any merge, the zerobyte stack's sync policy must be switched to the approved manual policy or apply-on-merge must get explicit owner approval — merging is never claimed inert under the current policy; the live policy is not changed from here and the deployments PR (PR #10) is blocked on this owner decision"
+          "note": "the merge-is-inert risk is RESOLVED: the owner chose disable-auto-redeploy-first and the coordinator changed only the Backup sync's redeployPolicy from running to never at 2026-12-20T00:42Z, verified live (sync id 22dede6a-b271-4f27-a422-fc5664c7f876): autoSync true, syncInterval 5 minutes, redeployAfterSync false, pullImageAfterSync false, branch main, lastSyncCommit 462863c1b4be94c22665c18f5c95a1e71ecf1279, zero core-setting mismatches, project running, no sync or redeploy triggered; the earlier 00:40Z read had shown redeployPolicy running, which is what made a merge able to apply the santa provisioning entries (including restic init) on its own; with the policy at never, a merge may still sync files automatically but the zerobyte provisioning applies only after a separate explicit owner manual redeploy while the policy remains never"
         },
         {
           "name": "freshness reporting and alerting",
@@ -734,7 +734,7 @@
         "kind": "api",
         "label": "Arcane GitOps syncs and project runtime",
         "location": "arcane.patates.club",
-        "detail": "read-only with fresh AppRole credentials: GET /api/agents/0/gitops/syncs, GET /api/agents/0/projects/{id}/runtime, GET /api/version (v3.3.1); no sync, redeploy or mutation; fresh re-read 2026-12-20T00:40Z: the Backup sync (id 22dede6a-b271-4f27-a422-fc5664c7f876) shows autoSync true, syncInterval 5 minutes, redeployPolicy running, redeployAfterSync false, pullImageAfterSync false, lastSyncCommit 462863c1b4be94c22665c18f5c95a1e71ecf1279 — the merge-is-inert precondition for the deployments PRs"
+        "detail": "read-only, fresh AppRole credentials, v3.3.1; no sync, redeploy or mutation. Re-read 2026-12-20T00:40Z: Backup sync 22dede6a-b271-4f27-a422-fc5664c7f876 autoSync true, syncInterval 5, redeployPolicy running, redeployAfterSync false, pullImageAfterSync false, lastSyncCommit 462863c1b4be94c22665c18f5c95a1e71ecf1279. Policy-change re-read 00:42Z: redeployPolicy now never, core settings verified unchanged, project running"
       },
       {
         "kind": "api",

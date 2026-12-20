@@ -444,7 +444,9 @@ class ValidatorTests(unittest.TestCase):
         self.assertIn("fail-closed when unset", webhook["note"])
         self.assertNotIn("X-Zerobyte-Hook-Secret", webhook["note"])
         precondition = {i["name"]: i for i in backup["detail"]}["apply precondition (Backup auto-sync)"]
-        self.assertIn("NOT inert on merge", precondition["note"])
+        self.assertIn("RESOLVED", precondition["note"])
+        self.assertIn("redeployPolicy from running to never at 2026-12-20T00:42Z", precondition["note"])
+        self.assertIn("applies only after a separate explicit owner manual redeploy", precondition["note"])
         self.assertIn("22dede6a-b271-4f27-a422-fc5664c7f876", precondition["note"])
         playlist_item = coverage["prod playlist (host directory)"]
         self.assertIn("owner decision 2026-12-20: NO playlist backup", playlist_item["note"])
