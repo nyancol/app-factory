@@ -420,6 +420,24 @@ class ValidatorTests(unittest.TestCase):
         self.assertEqual(backup["restore"]["status"], "planned")
         self.assertFalse(backup["restore"]["rehearsed"])
         self.assertTrue(backup["restore"].get("runbook"))
+        # the owner decisions of 2026-12-20, recorded as decisions rather
+        # than live facts: candidate A selected for schedule/retention, the
+        # app-consistent snapshot selected for consistency, and the playlist
+        # exposure explicitly accepted
+        schedule = backup["schedule"]
+        self.assertEqual(schedule["cron"], "40 03 * * *")
+        self.assertEqual(schedule["timezone"], "Europe/Paris")
+        self.assertIn("selected by the owner on 2026-12-20", schedule["note"])
+        self.assertIn("selected", backup["retention"]["policy"])
+        self.assertIn("selected by the owner on 2026-12-20", backup["retention"]["note"])
+        self.assertIn("documented platform practice", backup["retention"]["retries"])
+        self.assertIn("not a santa live fact", backup["retention"]["retries"])
+        consistency = {i["name"]: i for i in backup["detail"]}["consistency method"]
+        self.assertIn("selected by the owner on 2026-12-20", consistency["note"])
+        self.assertIn("stays planned until", consistency["note"])
+        playlist_item = coverage["prod playlist (host directory)"]
+        self.assertIn("owner decision 2026-12-20: NO playlist backup", playlist_item["note"])
+        self.assertIn("accepted exposure", playlist_item["note"])
         # the honest state satisfies every evidence rule the validator applies
         errors = []
         validator.semantic_checks(santa, errors)

@@ -562,7 +562,7 @@
           "status": "gap",
           "store": "host path /home/yann/Documents/santa-data/playlist, bind-mounted read-only at /data/playlist (live 2026-12-20)",
           "disposable": false,
-          "note": "operator-managed normal/ + metal/ source material living on the host, outside the santa prod volume (the bind shadows the volume's own empty playlist directory); the santa volume snapshot does not cover it, but host-directory binds are zerobyte's standard source — coverage options for the owner: a read-only zerobyte directory volume over the same host path, a host-file copy, a documented operator procedure, or accepted exposure"
+          "note": "owner decision 2026-12-20: NO playlist backup — accepted exposure. The operator-managed normal/ + metal/ source material lives on the host outside the santa prod volume (the bind shadows the volume's own empty playlist directory), is covered by no backup, and gets no playlist mount or include set in any rollout PR; the zerobyte directory-volume option was considered and not taken; the exposure is accepted, not coverage"
         },
         {
           "name": "OpenBao KV santa sub-secrets",
@@ -591,13 +591,13 @@
         "name": "secret-santa-backup-to-pi",
         "cron": "40 03 * * *",
         "timezone": "Europe/Paris",
-        "note": "candidate A pending an explicit owner decision, not a presumed standard: nightly 03:40 Europe/Paris (staggered between places 03:15 and immich 04:35); candidate B is the Santa Operator's recommendation — roughly 30 daily snapshots plus a weekly/monthly long tail; an optional December peak-season add-on at 6-hour cadence (0 */6 * * *, short keepWithin) is also on the table; the job itself is owner-managed in the zerobyte UI (a valid manual option — jobs/schedules are not provisioning-file-supported)"
+        "note": "selected by the owner on 2026-12-20 (candidate A): nightly 03:40 Europe/Paris, staggered between places (03:15) and immich (04:35); stays planned until the owner creates the zerobyte job and the schedule is read live (jobs/schedules are not provisioning-file-supported, so the job is owner-managed in the browser UI); candidates B (30 dailies plus weekly/monthly long tail) and C (peak-season 6-hour add-on) were not taken — the freshness threshold stays 26h under this cadence"
       },
       "retention": {
         "status": "planned",
-        "policy": "candidate A: keep last 10",
-        "retries": "up to 2 retries, 15 minutes apart (the live places schedule values)",
-        "note": "explicit owner decision required, not a standard to copy: candidate A matches the five live schedules (ten daily restore points, no long tail); candidate B is the Santa Operator's recommendation (roughly 30 dailies plus weekly and monthly long tail — zerobyte's documented retention rules support keepDaily/keepWeekly/keepMonthly/keepYearly/keepWithin), trading Pi-side storage for recovery depth; the peak-season option adds a short keepWithin on a 6-hour cadence; nothing is live"
+        "policy": "keep last 10 (selected by the owner on 2026-12-20, candidate A)",
+        "retries": "up to 2 retries, 15 minutes apart — documented platform practice observed on the live places schedule, not a santa live fact",
+        "note": "candidate A selected by the owner on 2026-12-20; not live — a decision record until the retention is read from the live scheduler with evidence; the long-tail (candidate B) and peak-season (candidate C) options were not taken"
       },
       "restore": {
         "status": "planned",
@@ -623,7 +623,7 @@
             "path": "Backups/provisioning.json",
             "note": "the provisioned resources: Backups/compose.yaml carries the external read-only volume mount, provisioning.json gains the santa repository and volume entries — new entries only, the nine existing UI-managed resources stay untouched"
           },
-          "note": "desired state lands as deployments-repository PRs (the ro mount plus the provisioning.json entries: repository secret-santa-in-pi, rest backend http://192.168.1.121:8000, path secret-santa; volume directory backend at the mount) — an unapplied proposal: the approved provisioning.json scope today is LGTM-only, no additional resources are approved, the nine UI-managed resources stay UI-managed and the automatic main-merge apply was canceled; widening the scope needs explicit owner approval, then production application runs through the manual Arcane gitops sync for the zerobyte stack plus a redeploy/recreate, verified against the runtime and the resource delta — no zerobyte API key is needed here; the backup job is not provisioning-file-supported and stays API/UI-managed — the short-lived secret/tooling/zerobyte-admin key flow engages only on an owner request to automate those settings, with read-back verification and full cleanup; a fresh snapshot must be verified before any status here flips to current"
+          "note": "desired state lands as deployments-repository PRs (the ro mount plus the provisioning.json entries: repository secret-santa-in-pi, rest backend http://192.168.1.121:8000, path secret-santa; volume directory backend at the mount) — an unapplied proposal: the approved provisioning.json scope today is LGTM-only, no additional resources are approved, the nine UI-managed resources stay UI-managed and the automatic main-merge apply was canceled; the owner approved PR preparation only (2026-12-20), not production resources or an apply; production application later runs through the manual Arcane gitops sync plus a redeploy/recreate, verified against the runtime and the resource delta — no zerobyte API key is needed here; the backup job is not provisioning-file-supported and stays API/UI-managed — the short-lived secret/tooling/zerobyte-admin key flow engages only on an owner request to automate them, with read-back verification and cleanup; a fresh snapshot must be verified before any status here flips to current"
         },
         {
           "name": "restore runbook",
@@ -633,7 +633,7 @@
         {
           "name": "consistency method",
           "status": "planned",
-          "note": "owner decision pending: the recommended method is the app-consistent snapshot file (better-sqlite3 db.backup() or VACUUM INTO, atomic rename, PRAGMA integrity_check gate, triggered by zerobyte's fail-closed pre-backup webhook — the app has no snapshot endpoint today, verified by reading the repository); until that PR lands, the only consistent option is an owner-approved cold-copy window (stop, snapshot, start), which zerobyte's own docs call a blunt strategy; the places schedule uses the live-file pattern and carries the same limitation — its migration is a separate owner-owned follow-up"
+          "note": "selected by the owner on 2026-12-20: the app-consistent snapshot file (better-sqlite3 db.backup() or VACUUM INTO, atomic rename, PRAGMA integrity_check gate, triggered by zerobyte's fail-closed pre-backup webhook — the app has no snapshot endpoint today, verified by reading the repository); it stays planned until the secret-santa PR lands and a real snapshot and rehearsal verify it; until then the only consistent option is an owner-approved cold-copy window, which zerobyte's own docs call a blunt strategy; the places schedule uses the live-file pattern and carries the same limitation — its migration is a separate owner-owned follow-up"
         },
         {
           "name": "webhook rollout requirements",
