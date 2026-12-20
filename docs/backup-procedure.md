@@ -162,22 +162,24 @@ is involved at any point:
    provisioning schema supports **repositories, volumes and secret
    references** — that is the whole managed scope (verified against the
    upstream docs and the deployed file's own documentation). The santa
-   entries are now **merged desired state, not applied state**: deployments
-   PR #10 merged at 2026-12-20T00:47:49Z (merge commit
+   entries are **merged and applied**: deployments PR #10 merged at
+   2026-12-20T00:47:49Z (merge commit
    `3246959f0fd6b447988ae209736902f074791946`, approved head
    `3dd2442e67008a4547e9afa0569d659ca9a48350`), so `Backups/compose.yaml`
-   and `Backups/provisioning.json` on main carry the mount and the entries.
-   Merging changed nothing that runs: the production provisioning scope at
-   the last apply is LGTM-only — the nine pre-existing UI-managed resources
-   stay UI-managed, no santa resource exists, and the automatic main-merge
-   apply was canceled. Production scope widening and apply remain separate
-   explicit owner approvals: only with the owner-approved widened scope are
-   the santa
-   repository (`secret-santa-in-pi`, rest backend `http://192.168.1.121:8000`,
-   path `secret-santa`) and the volume (directory backend at the mount)
-   applied. Adding *new* entries is safe: only resources carrying a
-   `provisioning_id` are matched by the startup sync, and a file-created
-   resource gets one — the existing nine UI-managed resources must stay
+   and `Backups/provisioning.json` on main carry the mount and the entries,
+   and the owner-approved apply of 2026-12-20 (gitops sync plus
+   redeploy/recreate, zerobyte container recreated 10:55:10Z) put them in
+   the running zerobyte: the santa repository (`secret-santa-in-pi`, rest
+   backend `http://192.168.1.121:8000`, path `secret-santa`) and the volume
+   (directory backend at the mount) are live and healthy, Pi
+   `santa/config=200` and `places/config=200`, and the existing nine
+   UI-managed resources stayed untouched (no adoption, no duplicates, no
+   deletions). The merge itself had changed nothing that runs — the
+   automatic main-merge apply was canceled — so application came only
+   through this explicit owner-approved flow. Adding *new* entries is safe:
+   only resources carrying a `provisioning_id` are matched by the startup
+   sync, and a file-created resource gets one — the existing nine
+   UI-managed resources must stay
    untouched (no adoption, no duplicates, no deletions).
 3. **Manual apply (separate owner approval) — done (2026-12-20):** the
    deployments PR is merged (PR #10, 2026-12-20T00:47:49Z) and the
@@ -247,18 +249,25 @@ Backup jobs, schedules, retention policies, backup webhooks and notification
 destinations are **not** file-supported in provisioning v0.46.0 (verified
 against the upstream docs and the deployed file's own documentation) — they
 stay API/UI-managed, and provisioning changes require the zerobyte restart
-from step 3 to take effect. The owner creates the santa backup job in the
-**zerobyte browser UI**, which is a valid manual owner option for this tier,
-not a fallback: the job's cron, include and exclude paths, retention, the
-pre/post webhooks and the notification routing are owner-managed settings
-under an explicit owner decision (schedule/retention candidates in step 5).
-**Done for santa (2026-12-20):** the owner created job `8WfAP7pV`
-(`secret-santa-backup-to-pi`) in the browser UI — enabled, cron
+from step 3 to take effect. The owner's approved operator automates these
+settings through zerobyte's API with a short-lived key; the browser UI
+remains a valid manual owner option for this tier: the job's cron, include
+and exclude paths, retention, the pre/post webhooks and the notification
+routing are owner-managed settings under an explicit owner decision
+(schedule/retention candidates in step 5).
+**Done for santa (2026-12-20) via the API-key flow:** the approved operator
+created job `8WfAP7pV` (`secret-santa-backup-to-pi`) and triggered the
+manual task `01a2931b-0f86-7162-bc6f-a1554e151cc1` through the zerobyte API
+using the `X-API-Key` header with the short-lived OpenBao-held
+`secret/tooling/zerobyte-admin` key — the job is enabled with cron
 `40 03 * * *` Europe/Paris, keepLast 10, include `/app-backup.db` and
 `/ads`, live `app.db`/`-wal`/`-shm` and the playlist excluded,
-maxRetries 2/retryDelay 15, pre-webhook
-`http://santa:3000/api/v1/backup/snapshot` with bearer auth — and the
-API-key flow was never needed.
+maxRetries 2/retryDelay 15, and the pre-webhook
+`http://santa:3000/api/v1/backup/snapshot` with bearer auth. The Arcane
+provisioning apply itself used no zerobyte API key. Cleanup is still
+pending owner confirmation: revoking the API key in zerobyte Settings,
+deleting the `secret/tooling/zerobyte-admin` entry, and withdrawing the
+temporary super-operator read grant have not been confirmed as done.
 
 Only if the owner asks the approved operator to automate these unsupported
 settings through zerobyte's API does the credential flow engage:
@@ -268,9 +277,8 @@ settings through zerobyte's API does the credential flow engage:
    key's value lives only in OpenBao and the operator's process memory —
    never in a repository, a manifest or a log. (zerobyte supports API keys
    with expiry, permissions and rate limits — verified in this instance's
-   schema — but the instance carries zero keys today, so the flow is untested
-   in practice and the endpoint shapes must be confirmed against the live
-   version at execution time.)
+   schema; santa's rollout used this flow on 2026-12-20, so the endpoint
+   shapes are confirmed in practice.)
 2. The operator identity receives a **temporary single-path read grant** on
    exactly that KV path (nothing broader), fetches the key, and performs the
    calls, then reads everything back to verify it matches the approved values.
@@ -410,7 +418,7 @@ makes them reviewable without implying they exist.
 | Application data (volumes, files, data store contract) | the application repository | its compose files and data store; the store facts live in the app manifest |
 | Snapshot consistency method (snapshot endpoint/script, integrity check) | the application repository | proposed by PR in the app repository |
 | Read-only mounts + provisioned repository/volume (desired state) | `nyancol/selfhosted-deployments` | `Backups/compose.yaml` + `Backups/provisioning.json` (via PRs), applied by the manual Arcane sync + project redeploy/recreate |
-| Backup job: schedule, retention, webhooks, notification routing | the owner, in live zerobyte | browser UI (valid manual option) or — only on the owner's request — API via a short-lived OpenBao-held key (provisioning is file-unsupported for these) |
+| Backup job: schedule, retention, webhooks, notification routing | the owner, in live zerobyte | zerobyte API via a short-lived OpenBao-held key (used for santa; the browser UI remains a valid manual option) — provisioning is file-unsupported for these |
 | Freshness probe and alert channel | the owner | ofelia job (JobScheduler) + repaired/replaced notification destination |
 | Restore runbook | the application repository | `.agents/skills/ops-data/SKILL.md` (santa) |
 | Procedure template and manifest record | `nyancol/app-factory` (this repository) | `docs/backup-procedure.md`, `apps/<slug>/app.json` |
@@ -467,21 +475,22 @@ state on 2026-12-20:
 - **Restore:** the scratch restore rehearsal passed (2026-12-20) —
   `integrity_check` ok before boot, health HTTP 200 with db ok, 14 users and
   1 event counted only, scratch container/volume/temp dirs removed, prod
-  container `e804417d` and DB size/mtime unchanged — and `rehearsed` is now
-  true with recorded evidence; the restore status stays **planned** (no real
-  restore has run; restores run only on explicit owner order) until the
-  fresh evidence is reviewed; runbook documented in the app repository.
-- **Stale documentation:** the app's ops-data skill describes a nightly prod
-  snapshot and a live-file restore that neither exist nor match the
-  consistency method — flagged, not believed.
+  container `e804417d` and DB size/mtime unchanged — the verified rehearsal
+  against real snapshot `7cf9bdde`, so `rehearsed` is true with recorded
+  evidence and the restore status is **current** per the coordinator's
+  evidence review; no production restore was performed and future restores
+  still require explicit owner order; runbook documented in the app
+  repository.
 
 ## Owner decisions and follow-ups for the santa rollout
 
-State after the 2026-12-20 owner decisions and the same-day merges — what is
-decided, what has merged as desired state, and what stays open:
+State after the 2026-12-20 owner decisions, the same-day merges and the
+completed rollout — what is decided, what is applied and current, and what
+stays open:
 
-**Decided on 2026-12-20** (recorded as decisions in the manifest, not live
-facts): the **consistency method** — the app-consistent snapshot file, now
+**Decided on 2026-12-20 and now current** (the coordinator's evidence review
+completed the same day): the **consistency method** — the app-consistent
+snapshot file, now
 proven in practice (the secret-santa PR landed, the enabled endpoint
 produced test and real snapshots with its staged tokens, and the scratch
 restore rehearsal passed); the **cadence and retention** — candidate A
@@ -491,9 +500,7 @@ and the **playlist exposure** — no playlist backup, explicitly accepted (no
 playlist mount, no include set, no rollout PR scope; the operator re-sources
 the files if they are ever lost).
 
-**Prepared on 2026-12-20 (PR proposals — drafting approved, production
-resources and any apply stay separately owner-approved; per-item merge
-status noted):**
+**Merged and applied on 2026-12-20 (per-item status):**
 
 1. **PR (secret-santa) — merged (PR #66):** the snapshot step — an **authenticated,
    non-public** maintenance endpoint at
@@ -515,8 +522,8 @@ status noted):**
    tokens staged (version 1, expiry 2027-01-19T10:48:25Z) and the internal
    tests passed: no-auth 401, wrong token 403, staged token 200 (status ok,
    integrity ok), a first 450560-byte test snapshot; the public path still
-   404s with zero bytes, and no zerobyte apply, backup job, schedule, restore
-   rehearsal or monitoring has been approved or performed.
+   404s with zero bytes — the Caddy block holds while the zerobyte side is
+   live (see item 4).
 2. **PRs (selfhosted-deployments) — merged:** the compose mount
    (`secret-santa_secret-santa-data` external, read-only) **and** the
    `Backups/provisioning.json` entries for the santa repository and volume
@@ -524,10 +531,10 @@ status noted):**
    `3246959f0fd6b447988ae209736902f074791946`, approved head
    `3dd2442e67008a4547e9afa0569d659ca9a48350`), plus the post-merge docs
    update (PR #11, merged 2026-12-20T00:55:05Z as
-   `69111a24ee9aff0bd1ee9f92fc8098d0c9ee3616`) — merged desired state,
-   not applied: the production provisioning scope at the last apply is
-   LGTM-only, the nine UI-managed resources stay UI-managed, no santa
-   resource exists, and the automatic main-merge apply was canceled.
+   `69111a24ee9aff0bd1ee9f92fc8098d0c9ee3616`) — merged and applied: the
+   owner-approved apply of 2026-12-20 (gitops sync plus redeploy/recreate,
+   zerobyte container recreated 10:55:10Z) put the santa repository and
+   volume live with the nine pre-existing UI-managed resources untouched.
    Also merged and live (a separate ReverseProxy change): the public-path
    block — deployments PR #12, merged 2026-12-20T10:20:52Z as
    `100703564d03158919a1c4799800e6a562c3b34c` (approved head
@@ -537,7 +544,7 @@ status noted):**
    No playlist mount (the playlist
    exposure is accepted, decided above).
 
-**Still open (each needs its own explicit owner approval/order):**
+**Completed on 2026-12-20 (no further owner approval needed for these):**
 
 3. **Production apply of the desired state — done (2026-12-20):** the
    desired state was merged on the deployments main and the owner-approved
@@ -571,10 +578,10 @@ status noted):**
    pre-backup webhook POSTs internally to
    `http://santa:3000/api/v1/backup/snapshot` over a shared Docker network;
    `WEBHOOK_ALLOWED_ORIGINS=http://santa:3000` and `WEBHOOK_TIMEOUT` >=60 s
-   are already merged desired state in `Backups/compose.yaml` (declared in
-   the Arcane project env too) but absent from the running container
-   (started 2026-12-19T18:51:37Z) — they take effect at the owner's explicit
-   manual redeploy, with the timeout measured then; the request carries
+   `WEBHOOK_ALLOWED_ORIGINS=http://santa:3000` and `WEBHOOK_TIMEOUT=60`
+   from `Backups/compose.yaml` (declared in the Arcane project env too) are
+   live in the running zerobyte container since the 10:55:10Z apply; the
+   request carries
    `Authorization: Bearer <SNAPSHOT_HOOK_TOKEN>`; the app-side token is
    staged as a pre-apply
    owner/operator action in the OpenBao path `secret/santa/prod/backup`
@@ -599,28 +606,38 @@ status noted):**
    then created `reverse_proxy_caddy`
    `dfdf45a2b4a8abec73a3cea140ce8f5a71b242ecf7d845676a26f2f921b540e9` at
    10:42:44Z (all three services running at 10:43Z; the HTTP/2 error did
-   not prevent recreation). Verified live: public prod and staging return
+   not prevent recreation). Probes at block time (before the endpoint went
+   live): public prod and staging return
    empty 404s for `/api/v1/backup/snapshot` and its query variant, while
    prod `/` and `/api/health` return 200 and `/api/v1/backup/snapshotX`
    still reaches the app (401, 24 bytes); staging's other routes return
    502 because santa-staging is absent — the exact hook path is blocked
    first. The direct internal zerobyte → santa traffic stays allowed:
-   `http://santa:3000/` returns 200 from zerobyte and the hook returns 401
-   (secret-santa PR #66 is not live); the Backup sync's redeployPolicy
-   remains `never`, and the running zerobyte still has no santa mount and
-   no `WEBHOOK_*` env. The public Caddy fallback (PR #66's alternative of
-   calling the webhook through the public site) is not approved.
-5. **Owner-managed job settings (browser UI, valid manual option) — done
-   (2026-12-20):** the owner created job `8WfAP7pV`
-   (`secret-santa-backup-to-pi`) in the browser UI — enabled, cron
-   `40 03 * * *` Europe/Paris, keepLast 10, include `/app-backup.db` and
-   `/ads`, live `app.db`/`-wal`/`-shm` and the playlist excluded,
-   maxRetries 2/retryDelay 15, pre-webhook
-   `http://santa:3000/api/v1/backup/snapshot` with bearer auth — and the
-   manual task `01a2931b-0f86-7162-bc6f-a1554e151cc1` succeeded (snapshot
-   `7cf9bdde`: only `app-backup.db` and four ads files, no live
-   DB/WAL/SHM/playlist); next backup 2026-12-21T03:40:00+01:00. The
-   API-key flow was never needed.
+   `http://santa:3000/` returns 200 from zerobyte, and since the 10:55:10Z
+   apply the running zerobyte mounts `/santa-data` read-only, carries the
+   `WEBHOOK_*` env, and its job's pre-webhook calls the endpoint with bearer
+   auth; the Backup sync's redeployPolicy remains `never`. The public Caddy
+   fallback (PR #66's alternative of calling the webhook through the public
+   site) is not approved.
+5. **Owner-managed job settings via the zerobyte API — done (2026-12-20):**
+   the approved operator created job `8WfAP7pV`
+   (`secret-santa-backup-to-pi`) and triggered the manual task
+   `01a2931b-0f86-7162-bc6f-a1554e151cc1` through the zerobyte API using
+   the `X-API-Key` header with the short-lived OpenBao-held
+   `secret/tooling/zerobyte-admin` key — enabled, cron `40 03 * * *`
+   Europe/Paris, keepLast 10, include `/app-backup.db` and `/ads`, live
+   `app.db`/`-wal`/`-shm` and the playlist excluded, maxRetries 2/retryDelay
+   15, pre-webhook `http://santa:3000/api/v1/backup/snapshot` with bearer
+   auth; the manual task succeeded (snapshot `7cf9bdde`: only
+   `app-backup.db` and four ads files, no live DB/WAL/SHM/playlist); next
+   backup 2026-12-21T03:40:00+01:00. Still pending owner confirmation: the
+   API-key revocation in zerobyte Settings, the deletion of
+   `secret/tooling/zerobyte-admin`, and the withdrawal of the temporary
+   super-operator read grant.
+
+**Still open (explicitly open after the rollout — owner approval/order
+required):**
+
 6. **Monitoring — explicitly open:** repair or replace the broken Discord
    notification destination, route the santa schedule's failure/warning
    events to it, and place the daily ofelia freshness probe with a standing
@@ -632,7 +649,8 @@ status noted):**
    step has been approved or performed.
 7. **OpenBao platform backup coverage — explicitly open** (platform-level:
    no OpenBao volume in the backup inventory today).
-8. **Re-verify read-only:** the fresh evidence now exists (snapshot
+8. **Re-verify read-only — done:** the fresh evidence exists (snapshot
    `7cf9bdde` with the full include set, the live job read, the passed
-   rehearsal) and is recorded — the coordinator reviews it before any
-   status flips to `current` in the manifest. Nothing flips before that.
+   rehearsal) and was reviewed by the coordinator on 2026-12-20; the
+   manifest statuses flipped to `current` with the required evidence
+   references in that review.

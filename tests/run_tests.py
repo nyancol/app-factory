@@ -387,24 +387,28 @@ class ValidatorTests(unittest.TestCase):
                 f"places {env_key} callback must be on its own origin",
             )
 
-    def test_santa_backup_invariants_and_dated_gap(self):
-        """Santa's backup block carries the concrete designed procedure with
-        the rollout applied and recorded. This pins the 2026-12-20 verified
-        reality: the owner-approved Backup apply recreated the zerobyte
-        container (10:55:10Z) with the santa mount and WEBHOOK_* env, job
-        8WfAP7pV is enabled with the designed schedule, a manual task
-        produced the first real snapshot (7cf9bdde) and the scratch restore
-        rehearsal passed — while every backup status stays gap/planned until
-        the fresh evidence is reviewed, and monitoring and OpenBao platform
-        coverage stay explicitly open. The validator's evidence rules keep
-        any future 'current' claim checkable, so the statuses are never
-        unfrozen by weakening the checks."""
+    def test_santa_backup_invariants_and_current_rollout(self):
+        """Santa's backup block carries the concrete, coordinator-reviewed
+        current state. This pins the 2026-12-20 verified reality: the
+        owner-approved Backup apply recreated the zerobyte container
+        (10:55:10Z) with the santa mount and WEBHOOK_* env, job 8WfAP7pV is
+        enabled with the designed schedule, the manual task produced the
+        first real snapshot (7cf9bdde) and the scratch restore rehearsal
+        passed — so operations.backup, the snapshot/ads coverage items,
+        schedule, retention, restore and the zerobyte-coverage/restore-
+        runbook/consistency details are current with the required evidence
+        references, while the playlist exposure stays an accepted gap, the
+        OpenBao KV and disposable dev/preprod tiers stay gaps, and freshness
+        monitoring stays planned/open. The validator's evidence rules keep
+        every 'current' claim checkable."""
         santa = json.loads(REAL_MANIFEST.read_text())
         backup = santa["operations"]["backup"]
-        self.assertEqual(backup["status"], "gap")
+        self.assertEqual(backup["status"], "current")
         self.assertTrue(backup.get("note"))
         self.assertIn("8b99dac966eb", backup["note"])
-        self.assertIn("gap/planned until the fresh evidence is reviewed", backup["note"])
+        self.assertIn("Remaining gaps: the playlist host directory is excluded by the owner's accepted exposure", backup["note"])
+        self.assertIn("freshness monitoring is planned", backup["note"])
+        self.assertIn("no production restore has run and future restores still require explicit owner order", backup["note"])
         # every must-preserve store is recorded, with the app-consistent
         # snapshot set (not a live WAL file copy) and disposable flags
         coverage = {item["name"]: item for item in backup["coverage"]}
@@ -417,17 +421,35 @@ class ValidatorTests(unittest.TestCase):
         self.assertTrue(coverage["preprod volume"]["disposable"])
         self.assertTrue(coverage["dev database"]["disposable"])
         for item in backup["coverage"]:
+            if item["name"] == "prod consistent snapshot":
+                self.assertEqual(item["status"], "current")
+                self.assertTrue(item.get("evidence"))
+            if item["name"] == "prod ad media":
+                self.assertEqual(item["status"], "current")
+                self.assertTrue(item.get("evidence"))
             if item["status"] == "gap":
                 self.assertTrue(item.get("note"), f"gap coverage {item['name']!r} needs a note")
-        # schedule, retention and restore are recorded with live-read facts
-        # while their statuses stay planned pending the evidence review
-        self.assertEqual(backup["schedule"]["status"], "planned")
-        self.assertEqual(backup["retention"]["status"], "planned")
-        self.assertEqual(backup["restore"]["status"], "planned")
+        # the accepted/open gaps stay exactly as decided: the playlist
+        # exposure, the platform-level OpenBao coverage, and the disposable
+        # dev/preprod tiers
+        self.assertEqual(coverage["prod playlist (host directory)"]["status"], "gap")
+        self.assertIn("accepted exposure", coverage["prod playlist (host directory)"]["note"])
+        self.assertEqual(coverage["OpenBao KV santa sub-secrets"]["status"], "gap")
+        self.assertEqual(coverage["preprod volume"]["status"], "gap")
+        self.assertEqual(coverage["dev database"]["status"], "gap")
+        # schedule, retention and restore are recorded as current with the
+        # coordinator-reviewed evidence; the playlist exposure and the
+        # platform/monitoring gaps stay open beside them
+        self.assertEqual(backup["schedule"]["status"], "current")
+        self.assertTrue(backup["schedule"].get("evidence"))
+        self.assertEqual(backup["retention"]["status"], "current")
+        self.assertTrue(backup["retention"].get("evidence"))
+        self.assertEqual(backup["restore"]["status"], "current")
         self.assertTrue(backup["restore"]["rehearsed"])
         self.assertTrue(backup["restore"].get("runbook"))
         self.assertTrue(backup["restore"].get("evidence"))
         self.assertIn("scratch rehearsal passed", backup["restore"]["note"])
+        self.assertIn("no production restore", backup["restore"]["note"])
         # the owner decisions of 2026-12-20, recorded as decisions rather
         # than live facts: candidate A selected for schedule/retention, the
         # app-consistent snapshot selected for consistency, and the playlist

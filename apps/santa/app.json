@@ -521,8 +521,8 @@
       ]
     },
     "backup": {
-      "status": "gap",
-      "note": "no Secret Santa backup is missing from zerobyte anymore: the rollout is applied and live (2026-12-20) — the owner-approved Backup apply recreated the zerobyte container 8b99dac966eb… at 10:55:10Z with /santa-data read-only and WEBHOOK_ALLOWED_ORIGINS=http://santa:3000 / WEBHOOK_TIMEOUT=60 (Pi santa/config=200 and places/config=200); job 8WfAP7pV secret-santa-backup-to-pi is enabled with the designed cron/retention/includes and bearer-auth pre-webhook; the manual task 01a2931b… succeeded — snapshot 7cf9bdde holds only app-backup.db and four ads files, no live DB/WAL/SHM/playlist; next backup 2026-12-21T03:40:00+01:00; the scratch restore rehearsal passed (integrity_check ok before boot, health 200 db ok, scratch container/volume/temp dirs removed, prod container e804417d and DB size/mtime unchanged): every status below stays gap/planned until the fresh evidence is reviewed — monitoring and OpenBao platform coverage stay explicitly open",
+      "status": "current",
+      "note": "applied and live (2026-12-20): the owner-approved Backup apply recreated the zerobyte container 8b99dac966eb… at 10:55:10Z with /santa-data read-only and WEBHOOK_ALLOWED_ORIGINS=http://santa:3000 / WEBHOOK_TIMEOUT=60 (Pi config endpoints 200); job 8WfAP7pV secret-santa-backup-to-pi is enabled with the designed cron/retention/includes and bearer-auth pre-webhook; the manual task 01a2931b… succeeded — snapshot 7cf9bdde holds only app-backup.db and four ads files, no live DB/WAL/SHM/playlist; next backup 2026-12-21T03:40:00+01:00; the scratch restore rehearsal passed (integrity_check ok before boot, prod container and DB unchanged). Remaining gaps: the playlist host directory is excluded by the owner's accepted exposure (no playlist backup); OpenBao KV santa sub-secrets are platform-uncovered; dev/preprod tiers stay disposable by design; freshness monitoring is planned (Discord destination broken, ofelia probe pending); no production restore has run and future restores still require explicit owner order",
       "evidence": [
         {
           "repository": "nyancol/app-factory",
@@ -532,12 +532,12 @@
         {
           "repository": "nyancol/secret-santa",
           "path": ".agents/skills/ops-data/SKILL.md",
-          "note": "the documented (stale) runbook; its claims are not live"
+          "note": "the runbook, updated to the snapshot method and the ordered restore sequence by secret-santa PR #66 (2026-12-20T10:44:21Z)"
         },
         {
           "repository": "nyancol/selfhosted-deployments",
           "path": "Backups/compose.yaml",
-          "note": "the zerobyte deployment; since PR #10 merged (2026-12-20T00:47:49Z) main declares the santa volume mount as desired state, while the running container still mounts no santa volume (live container inspected read-only 2026-12-20, post-merge re-read 00:49Z)"
+          "note": "the zerobyte deployment; applied 2026-12-20 — the running zerobyte container (recreated 10:55:10Z) mounts the santa volume read-only and carries the WEBHOOK_* env from this compose"
         },
         {
           "repository": "nyancol/selfhosted-deployments",
@@ -548,19 +548,33 @@
       "coverage": [
         {
           "name": "prod consistent snapshot",
-          "status": "gap",
+          "status": "current",
           "store": "/data/app-backup.db in the secret-santa_secret-santa-data volume (mounted rw at /data in the prod santa container; SQLite in WAL mode) — the first real snapshot exists: manual task 01a2931b-0f86-7162-bc6f-a1554e151cc1 succeeded and snapshot 7cf9bdde carried /app-backup.db (450560 bytes, integrity ok) into the zerobyte repository",
           "include": ["/app-backup.db"],
           "disposable": false,
-          "note": "produced by the app's snapshot endpoint (better-sqlite3 db.backup(), fsync + atomic rename, PRAGMA integrity_check gate) and captured by zerobyte's manual task 01a2931b… as snapshot 7cf9bdde with the full include set; the status flip to current awaits the coordinator's review of the fresh evidence"
+          "note": "produced by the app's snapshot endpoint (better-sqlite3 db.backup(), fsync + atomic rename, PRAGMA integrity_check gate) and captured by zerobyte's manual task 01a2931b… as snapshot 7cf9bdde with the full include set; status current per the coordinator's 2026-12-20 evidence review",
+          "evidence": [
+            {
+              "repository": "nyancol/app-factory",
+              "path": "docs/backup-procedure.md",
+              "note": "the fresh-snapshot read 2026-12-20: zerobyte manual task 01a2931b-0f86-7162-bc6f-a1554e151cc1 succeeded and snapshot 7cf9bdde contains /app-backup.db (450560 bytes, integrity ok) with the include set; live job and repository read in zerobyte"
+            }
+          ]
         },
         {
           "name": "prod ad media",
-          "status": "gap",
+          "status": "current",
           "store": "/data/ads inside the secret-santa_secret-santa-data volume",
           "include": ["/ads"],
           "disposable": false,
-          "note": "app-written banner media referenced by the database; the first snapshot 7cf9bdde carries four ads files alongside the database, confirming the include set end-to-end; the status flip to current awaits the coordinator's review of the fresh evidence"
+          "note": "app-written banner media referenced by the database; the first snapshot 7cf9bdde carries four ads files alongside the database, confirming the include set end-to-end; status current per the coordinator's 2026-12-20 evidence review",
+          "evidence": [
+            {
+              "repository": "nyancol/app-factory",
+              "path": "docs/backup-procedure.md",
+              "note": "the fresh-snapshot read 2026-12-20: snapshot 7cf9bdde carries four /ads files alongside /app-backup.db; live job and repository read in zerobyte"
+            }
+          ]
         },
         {
           "name": "prod playlist (host directory)",
@@ -592,27 +606,41 @@
         }
       ],
       "schedule": {
-        "status": "planned",
+        "status": "current",
         "name": "secret-santa-backup-to-pi",
         "cron": "40 03 * * *",
         "timezone": "Europe/Paris",
-        "note": "selected by the owner on 2026-12-20 (candidate A) and read live: job 8WfAP7pV (secret-santa-backup-to-pi) enabled with cron 40 03 * * * Europe/Paris, keepLast 10, include /app-backup.db and /ads, live DB/WAL/SHM and playlist excluded, maxRetries 2/retryDelay 15, bearer-auth pre-webhook; next run 2026-12-21T03:40:00+01:00; the flip to current awaits the coordinator's review; candidates B and C were not taken — the freshness threshold stays 26h"
+        "note": "selected by the owner on 2026-12-20 (candidate A) and read live: job 8WfAP7pV (secret-santa-backup-to-pi) enabled with cron 40 03 * * * Europe/Paris, keepLast 10, include /app-backup.db and /ads, live DB/WAL/SHM and playlist excluded, maxRetries 2/retryDelay 15, bearer-auth pre-webhook; next run 2026-12-21T03:40:00+01:00; status current per the coordinator's 2026-12-20 evidence review; candidates B and C were not taken — the freshness threshold stays 26h",
+        "evidence": [
+          {
+            "repository": "nyancol/app-factory",
+            "path": "docs/backup-procedure.md",
+            "note": "the live-scheduler read 2026-12-20: job 8WfAP7pV (secret-santa-backup-to-pi) enabled with cron 40 03 * * * Europe/Paris verified in zerobyte; next run 2026-12-21T03:40:00+01:00"
+          }
+        ]
       },
       "retention": {
-        "status": "planned",
+        "status": "current",
         "policy": "keep last 10 (selected by the owner on 2026-12-20, candidate A)",
         "retries": "maxRetries 2, retryDelay 15 minutes — read from the live santa job 8WfAP7pV",
-        "note": "candidate A selected by the owner on 2026-12-20 and read live on the job: keepLast 10; maxRetries 2/retryDelay 15 confirmed on santa job 8WfAP7pV; the status flip to current awaits the coordinator's review of the fresh evidence; candidates B and C were not taken"
+        "note": "candidate A selected by the owner on 2026-12-20 and read live on the job: keepLast 10; maxRetries 2/retryDelay 15 confirmed on santa job 8WfAP7pV; status current per the coordinator's 2026-12-20 evidence review; candidates B and C were not taken",
+        "evidence": [
+          {
+            "repository": "nyancol/app-factory",
+            "path": "docs/backup-procedure.md",
+            "note": "the live-scheduler read 2026-12-20: job 8WfAP7pV retention keepLast 10 with maxRetries 2/retryDelay 15 verified in zerobyte"
+          }
+        ]
       },
       "restore": {
-        "status": "planned",
+        "status": "current",
         "runbook": {
           "repository": "nyancol/secret-santa",
           "path": ".agents/skills/ops-data/SKILL.md"
         },
         "procedure": "docker stop santa; quarantine the old data (move or delete /data/app.db plus the old /data/app.db-wal and /data/app.db-shm — an old WAL left in place can replay into the restored snapshot); place the restored app-backup.db at /data/app.db (cold-copy restores place the quiesced app.db set instead); PRAGMA integrity_check on the placed file through a read-only better-sqlite3 handle before starting anything; docker start santa; https://santa.patates.club/api/health must answer 200 with status ok and db ok; rehearsal first on an empty temp volume with a scratch container, yearly after; secret-santa-preprod-data is never a restore source or target for prod; restores run only on explicit owner order",
         "rehearsed": true,
-        "note": "scratch rehearsal passed 2026-12-20: integrity_check ok before boot, health HTTP 200 with db ok, 14 users and 1 event counted only, scratch container/volume/temp dirs removed, prod container e804417d and DB size/mtime unchanged; rehearsed=true records the verified rehearsal while the restore status stays planned — no real restore has run and restores run only on explicit owner order; the status flip awaits the coordinator's review of the fresh evidence",
+        "note": "scratch rehearsal passed 2026-12-20: integrity_check ok before boot, health HTTP 200 with db ok, 14 users and 1 event counted only, scratch container/volume/temp dirs removed, prod container e804417d and DB size/mtime unchanged — the verified rehearsal against real snapshot 7cf9bdde; no production restore has run, and future restores still require explicit owner order; status current per the coordinator's 2026-12-20 evidence review",
         "evidence": [
           {
             "repository": "nyancol/app-factory",
@@ -624,8 +652,8 @@
       "detail": [
         {
           "name": "zerobyte coverage",
-          "status": "gap",
-          "note": "pre-apply inventory from fresh consistent read-only database copies on 2026-12-20 (00:21Z, 00:49Z): five repositories (vaultwarden/immich/pocketid/places/LGTM in Pi, all healthy), six volumes and five enabled schedules all keepLast 10 — no santa resource and no santa path mounted into the zerobyte container; a conflicting operator report claiming nightly santa snapshots did not hold against this inventory. Post-apply re-read (after the 10:55:10Z recreation): the santa repository secret-santa-in-pi and volume exist, job 8WfAP7pV secret-santa-backup-to-pi is enabled, manual task 01a2931b-0f86-7162-bc6f-a1554e151cc1 succeeded and snapshot 7cf9bdde holds app-backup.db plus four ads files (no live DB/WAL/SHM/playlist); the nine pre-existing UI-managed resources are unchanged — the status flip awaits the coordinator's review of the fresh evidence"
+          "status": "current",
+          "note": "pre-apply inventory from fresh consistent read-only database copies on 2026-12-20 (00:21Z, 00:49Z): five repositories (vaultwarden/immich/pocketid/places/LGTM in Pi, all healthy), six volumes and five enabled schedules all keepLast 10 — no santa resource and no santa path mounted into the zerobyte container; a conflicting operator report claiming nightly santa snapshots did not hold against this inventory. Post-apply re-read (after the 10:55:10Z recreation): the santa repository secret-santa-in-pi and volume exist, job 8WfAP7pV secret-santa-backup-to-pi is enabled, manual task 01a2931b-0f86-7162-bc6f-a1554e151cc1 succeeded and snapshot 7cf9bdde holds app-backup.db plus four ads files (no live DB/WAL/SHM/playlist); the nine pre-existing UI-managed resources are unchanged; the coordinator's evidence review is complete and the item is current"
         },
         {
           "name": "proposed zerobyte configuration",
@@ -635,22 +663,22 @@
             "path": "Backups/provisioning.json",
             "note": "the provisioned resources: Backups/compose.yaml carries the external read-only volume mount, provisioning.json gains the santa repository and volume entries — new entries only, the nine existing UI-managed resources stay untouched"
           },
-          "note": "desired state merged on the deployments main (PR #10, 2026-12-20T00:47:49Z — merge digests in verification.sources and docs/backup-procedure.md) and now applied: the owner-approved widened scope plus the manual gitops sync and redeploy/recreate ran 2026-12-20 — the zerobyte container was recreated (8b99dac966eb…, 10:55:10Z) with the external read-only santa volume mount and WEBHOOK_ALLOWED_ORIGINS=http://santa:3000 / WEBHOOK_TIMEOUT=60, and the santa provisioning entries went live (repository secret-santa-in-pi, rest backend http://192.168.1.121:8000, path secret-santa; volume directory backend at the mount; Pi santa/config=200 and places/config=200); the nine pre-existing UI-managed resources stayed untouched (no adoption, no duplicates, no deletions); the backup job is not provisioning-file-supported and stays API/UI-managed — the owner created it in the browser UI (job 8WfAP7pV, no API-key flow)"
+          "note": "desired state merged on the deployments main (PR #10, 2026-12-20T00:47:49Z — merge digests in verification.sources and docs/backup-procedure.md) and now applied: the owner-approved widened scope plus the manual gitops sync and redeploy/recreate ran 2026-12-20 — the zerobyte container was recreated (8b99dac966eb…, 10:55:10Z) with the external read-only santa volume mount and WEBHOOK_ALLOWED_ORIGINS=http://santa:3000 / WEBHOOK_TIMEOUT=60, and the santa provisioning entries went live (repository secret-santa-in-pi, rest backend http://192.168.1.121:8000, path secret-santa; volume directory backend at the mount; Pi santa/config=200 and places/config=200); the nine pre-existing UI-managed resources stayed untouched (no adoption, no duplicates, no deletions); the backup job is not provisioning-file-supported and stays API/UI-managed — the approved operator created it through the zerobyte API (job 8WfAP7pV, X-API-Key flow with the OpenBao-held short-lived key)"
         },
         {
           "name": "restore runbook",
-          "status": "planned",
-          "note": "the restore sequence with a rehearsal-first policy is documented in the ops-data skill but describes the old live-file method and has never been verified against a real santa snapshot because none exists; its update to the snapshot method merged as secret-santa PR #66 (2026-12-20T10:44:21Z) and is live in the auto-redeployed container"
+          "status": "current",
+          "note": "the restore sequence with the rehearsal-first policy is documented in the ops-data skill, updated to the snapshot method and the ordered stop/quarantine/place/check/start sequence by secret-santa PR #66 (2026-12-20T10:44:21Z) and live in the running container; the scratch rehearsal against real snapshot 7cf9bdde passed with integrity_check ok before boot and health 200 db ok; no production restore was performed and future restores still require explicit owner order"
         },
         {
           "name": "consistency method",
-          "status": "planned",
-          "note": "selected by the owner on 2026-12-20: the app-consistent snapshot file (better-sqlite3 db.backup() or VACUUM INTO, atomic rename, PRAGMA integrity_check gate, triggered by zerobyte's fail-closed pre-backup webhook — the endpoint is on main now: secret-santa PR #66 merged 2026-12-20T10:44:21Z as 56e0d82ec87a323de28d1c50ccffa9b0c3de057b and the automatic Arcane redeploy at 10:44:59Z put it in the running container; tokens are staged (version 1, expiry 2027-01-19T10:48:25Z), the enabled endpoint passed its internal tests (450560-byte snapshot, integrity_check ok) and the manual zerobyte task produced the first real snapshot (7cf9bdde, app-backup.db + four ads files)); the method is proven in practice — the status flip awaits the coordinator's review; a scratch rehearsal has also passed (see restore)"
+          "status": "current",
+          "note": "selected by the owner on 2026-12-20: the app-consistent snapshot file (better-sqlite3 db.backup() or VACUUM INTO, atomic rename, PRAGMA integrity_check gate, triggered by zerobyte's fail-closed pre-backup webhook — the endpoint is on main now: secret-santa PR #66 merged 2026-12-20T10:44:21Z as 56e0d82ec87a323de28d1c50ccffa9b0c3de057b and the automatic Arcane redeploy at 10:44:59Z put it in the running container; tokens are staged (version 1, expiry 2027-01-19T10:48:25Z), the enabled endpoint passed its internal tests (450560-byte snapshot, integrity_check ok) and the manual zerobyte task produced the first real snapshot (7cf9bdde, app-backup.db + four ads files)); the method is proven in practice and the coordinator's evidence review is complete — this item is current (a scratch rehearsal has also passed, see restore)"
         },
         {
           "name": "webhook integration contract",
           "status": "current",
-          "note": "zerobyte POSTs the pre-backup hook to http://santa:3000/api/v1/backup/snapshot; WEBHOOK_ALLOWED_ORIGINS=http://santa:3000 and WEBHOOK_TIMEOUT=60 are live in the running zerobyte container since the 10:55:10Z apply; auth: Bearer <SNAPSHOT_HOOK_TOKEN> from secret/santa/prod/backup (hook_secret), fail-closed when unset — enabled: prod/preprod tokens staged (version 1, expiry 2027-01-19T10:48:25Z), internal tests passed (no-auth 401, wrong token 403, staged token 200 — status ok, integrity ok; snapshot 450560 bytes, no temp files); public 404s with zero bytes; the job's pre-webhook carries bearer auth and the manual run exercised the full chain; the public Caddy path is blocked (see that detail item); the public fallback is not approved; token and header injection stay out of every repository and PR (secret staging open); cold-copy: a failed post-backup start hook leaves the app stopped — zerobyte warns, the alert closes once the container runs"
+          "note": "zerobyte POSTs the pre-backup hook to http://santa:3000/api/v1/backup/snapshot; WEBHOOK_ALLOWED_ORIGINS=http://santa:3000 and WEBHOOK_TIMEOUT=60 are live in the running zerobyte container since the 10:55:10Z apply; auth: Bearer <SNAPSHOT_HOOK_TOKEN> from secret/santa/prod/backup (hook_secret), fail-closed when unset — enabled: prod/preprod tokens staged (version 1, expiry 2027-01-19T10:48:25Z), internal tests passed (no-auth 401, wrong token 403, staged token 200 — status ok, integrity ok; snapshot 450560 bytes, no temp files); public 404s with zero bytes; the job's pre-webhook carries bearer auth and the manual run exercised the full chain; the public Caddy path is blocked (see that detail item); the public fallback is not approved; token and header injection stay out of every repository and PR (tokens staged and live); cold-copy: a failed post-backup start hook leaves the app stopped — zerobyte warns, the alert closes once the container runs"
         },
         {
           "name": "public-path block (deployments PR #12)",
@@ -737,7 +765,7 @@
         "label": "application repository",
         "location": "nyancol/secret-santa",
         "ref": "56e0d82ec87a323de28d1c50ccffa9b0c3de057b",
-        "detail": "main HEAD, re-read 2026-12-20 from a fresh clone: compose files, Dockerfile, prod entrypoint, workflows, ops skills (including the stale ops-data backup runbook), .env.sample; re-read after the secret-santa PR #66 merge (10:44:21Z): main carries the snapshot endpoint"
+        "detail": "main HEAD, re-read 2026-12-20 from a fresh clone: compose files, Dockerfile, prod entrypoint, workflows, ops skills (the ops-data backup runbook updated to the snapshot method by secret-santa PR #66), .env.sample; re-read after the secret-santa PR #66 merge (10:44:21Z): main carries the snapshot endpoint"
       },
       {
         "kind": "repo",
@@ -761,7 +789,7 @@
         "kind": "api",
         "label": "GitHub merge records",
         "location": "github.com (read-only)",
-        "detail": "app-factory PR #4 merged 00:47:49Z as cc967de7…; deployments PR #10 merged then as 3246959f0…; PR #11 (docs) merged 00:55:05Z as 69111a24…; PR #12 (ReverseProxy public-path block, head 7b3a5e00…) merged 10:20:52Z as 100703564d03158919a1c4799800e6a562c3b34c; secret-santa PR #66 merged 10:44:21Z as 56e0d82ec87a323de28d1c50ccffa9b0c3de057b; app-factory OIDs are sha256 — digests in docs/backup-procedure.md; the santa zerobyte entries (PR #10) are merged, not applied"
+        "detail": "app-factory PR #4 merged 00:47:49Z as cc967de7…; deployments PR #10 merged then as 3246959f0…; PR #11 (docs) merged 00:55:05Z as 69111a24…; PR #12 (ReverseProxy public-path block, head 7b3a5e00…) merged 10:20:52Z as 100703564d03158919a1c4799800e6a562c3b34c; secret-santa PR #66 merged 10:44:21Z as 56e0d82ec87a323de28d1c50ccffa9b0c3de057b; app-factory OIDs are sha256 — digests in docs/backup-procedure.md; the santa zerobyte entries (PR #10) are applied — live since the 10:55:10Z recreation"
       },
       {
         "kind": "api",
