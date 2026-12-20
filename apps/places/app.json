@@ -555,7 +555,7 @@
     },
     "backup": {
       "status": "current",
-      "note": "Places is the positive backup case: an enabled zerobyte schedule snapshots the prod SQLite volume nightly to a Pi-side rest repository, and the newest snapshot was verified fresh on the verification date — brick's coverage is absent while santa's rollout was applied too (2026-12-20); the nuance lives in the detail items (failure streak, unverified restore)",
+      "note": "Places is the positive backup case: an enabled zerobyte schedule snapshots the prod SQLite volume nightly to a Pi-side rest repository, and the newest snapshot was verified fresh on the verification date — santa's rollout was applied and brick's went live too (both 2026-12-20); the nuance lives in the detail items (failure streak, unverified restore)",
       "evidence": [
         {
           "repository": "nyancol/1001-restaurants",
