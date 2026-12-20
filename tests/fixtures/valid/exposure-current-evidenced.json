@@ -1,0 +1,81 @@
+{
+  "$schema": "../../../schemas/app-manifest.schema.json",
+  "manifest_version": 1,
+  "application": {
+    "slug": "example",
+    "name": "Example App",
+    "repository": "nyancol/example-app",
+    "owners": [{ "kind": "github", "id": "nyancol" }]
+  },
+  "environments": {
+    "prod": {
+      "status": "current",
+      "secrets": {
+        "openbao": {
+          "kv_mount": "secret",
+          "kv_prefix": "example/prod",
+          "sources": [
+            { "name": "app", "fields": ["app_origin", "session_secret"], "status": "planned" }
+          ]
+        }
+      }
+    }
+  },
+  "operations": {
+    "exposure": {
+      "prod": {
+        "status": "current",
+        "note": "positive case: the current route carries evidence references that each record their verification date",
+        "evidence": [
+          {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "Tunnel/ingress.yaml",
+            "ref": "origin/main",
+            "verified": "2026-12-20",
+            "note": "the applied tunnel ingress in git: the route is present"
+          }
+        ],
+        "routes": [
+          {
+            "hostname": "example-app.patates.club",
+            "target": "http://caddy:8080",
+            "status": "current",
+            "note": "verified live: the hostname resolves and the tunnel serves it",
+            "evidence": [
+              {
+                "repository": "nyancol/selfhosted-deployments",
+                "path": "Tunnel/ingress.yaml",
+                "verified": "2026-12-20",
+                "note": "ingress entry for the hostname with the caddy listener target"
+              },
+              {
+                "kind": "endpoint",
+                "label": "baseline HTTP check",
+                "location": "https://example-app.patates.club",
+                "verified": "2026-12-20",
+                "note": "HTTP 200 through the tunnel"
+              },
+              {
+                "repository": "nyancol/example-app",
+                "path": "docs/route-verification/2026-12-20.md",
+                "verified": "2026-12-20",
+                "note": "endpoint probe record: HTTP 200 through the tunnel"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "verification": {
+    "date": "2026-12-20",
+    "sources": [
+      {
+        "kind": "live_config",
+        "label": "tunnel ingress and endpoint probe",
+        "location": "selfhosted-deployments tunnel configuration",
+        "detail": "fixture: a fully evidenced current exposure route passes"
+      }
+    ]
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "$schema": "../../../schemas/app-manifest.schema.json",
+  "manifest_version": 1,
+  "application": {
+    "slug": "example",
+    "name": "Example App",
+    "repository": "nyancol/example-app",
+    "owners": [{ "kind": "github", "id": "nyancol" }]
+  },
+  "environments": {
+    "prod": {
+      "status": "planned",
+      "secrets": {
+        "openbao": {
+          "kv_mount": "secret",
+          "kv_prefix": "example/prod",
+          "sources": [
+            { "name": "app", "fields": ["app_origin", "session_secret"], "status": "planned" }
+          ]
+        }
+      }
+    }
+  },
+  "operations": {
+    "exposure": {
+      "prod": {
+        "status": "planned",
+        "routes": [
+          {
+            "hostname": "example-app.patates.club",
+            "target": "http://caddy:99999",
+            "status": "planned",
+            "note": "fixture: the caddy listener port must be within 1-65535"
+          }
+        ]
+      }
+    }
+  },
+  "verification": {
+    "date": "2026-12-20",
+    "sources": [
+      {
+        "kind": "doc",
+        "label": "onboarding plan",
+        "location": "docs/manifest.md",
+        "detail": "fixture: exposure target ports are checked for range, not only shape"
+      }
+    ]
+  }
+}

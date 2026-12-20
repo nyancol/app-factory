@@ -593,6 +593,78 @@
         }
       ]
     },
+    "exposure": {
+      "prod": {
+        "status": "current",
+        "note": "the prod public hostname is live and now managed from git (migrated from the Cloudflare UI on 2026-12-20, item 66): the locally-managed cloudflared loads the ingress from the mounted config.yml in nyancol/selfhosted-deployments, applied by the standard Arcane ReverseProxy sync + redeploy; app-factory never applies anything",
+        "routes": [
+          {
+            "hostname": "santa.patates.club",
+            "target": "http://caddy:8095",
+            "status": "current",
+            "note": "live and managed from git since the 2026-12-20 migration from the Cloudflare UI (item 66): the locally-managed cloudflared loads it from the mounted config.yml; the pre-migration owner-verified ingress list, the baseline check and the post-migration verification are recorded in the evidence",
+            "evidence": [
+              {
+                "kind": "live_config",
+                "label": "owner-provided live ingress list (Cloudflare Zero Trust dashboard)",
+                "location": "Cloudflare Zero Trust dashboard, tunnel public hostnames",
+                "verified": "2026-12-20",
+                "note": "the hostname is in the owner-verified live ingress list with target http://caddy:8095"
+              },
+              {
+                "kind": "endpoint",
+                "label": "coordinator baseline HTTP check",
+                "location": "https://santa.patates.club",
+                "verified": "2026-12-20",
+                "note": "HTTP 200 — prod baseline"
+              },
+              {
+                "repository": "nyancol/selfhosted-deployments",
+                "path": "ReverseProxy/cloudflared/config.yml",
+                "ref": "03d438c120a1927ec3c4dbaec10ebd262764c26c",
+                "verified": "2026-12-20",
+                "note": "post-migration verification: the route is in the git-managed ingress — PR #25 merged 2026-12-20T21:11:52Z as 03d438c1…, Arcane ReverseProxy sync lastSyncCommit 03d438c1…, cloudflared recreated; its log line 'Updated to new configuration' (2026-12-20T21:13:36Z) lists exactly the 13 routes plus the catch-all from the mounted config.yml; hostname check HTTP 200"
+              }
+            ]
+          }
+        ]
+      },
+      "preprod": {
+        "status": "current",
+        "note": "the preprod public hostname is live and now managed from git (migrated from the Cloudflare UI on 2026-12-20, item 66): the locally-managed cloudflared loads the ingress from the mounted config.yml in nyancol/selfhosted-deployments, applied by the standard Arcane ReverseProxy sync + redeploy; the preprod containers are currently stopped, so the public route answers 502 — identical to the pre-migration baseline",
+        "routes": [
+          {
+            "hostname": "santa-staging.patates.club",
+            "target": "http://caddy:8094",
+            "status": "current",
+            "note": "live and managed from git since the 2026-12-20 migration from the Cloudflare UI (item 66): the locally-managed cloudflared loads it from the mounted config.yml; the pre-migration owner-verified ingress list, the baseline check and the post-migration verification are recorded in the evidence — the stopped preprod container answers 502, identical to the pre-migration baseline",
+            "evidence": [
+              {
+                "kind": "live_config",
+                "label": "owner-provided live ingress list (Cloudflare Zero Trust dashboard)",
+                "location": "Cloudflare Zero Trust dashboard, tunnel public hostnames",
+                "verified": "2026-12-20",
+                "note": "the hostname is in the owner-verified live ingress list with target http://caddy:8094"
+              },
+              {
+                "kind": "endpoint",
+                "label": "coordinator baseline HTTP check",
+                "location": "https://santa-staging.patates.club",
+                "verified": "2026-12-20",
+                "note": "HTTP 502 — the preprod container is currently stopped (the preview slot only runs while a preview is requested); pre-existing and unrelated to this work"
+              },
+              {
+                "repository": "nyancol/selfhosted-deployments",
+                "path": "ReverseProxy/cloudflared/config.yml",
+                "ref": "03d438c120a1927ec3c4dbaec10ebd262764c26c",
+                "verified": "2026-12-20",
+                "note": "post-migration verification: the route is in the git-managed ingress — PR #25 merged 2026-12-20T21:11:52Z as 03d438c1…, Arcane ReverseProxy sync lastSyncCommit 03d438c1…, cloudflared recreated; its log line 'Updated to new configuration' (2026-12-20T21:13:36Z) lists exactly the 13 routes plus the catch-all from the mounted config.yml; hostname check HTTP 502 — the preprod container is stopped, identical to the pre-migration baseline (unrelated to the switch)"
+              }
+            ]
+          }
+        ]
+      }
+    },
     "backup": {
       "status": "current",
       "note": "applied and live (2026-12-20): the owner-approved Backup apply recreated the zerobyte container 8b99dac966eb… at 10:55:10Z with /santa-data read-only and the WEBHOOK_* env (Pi config 200); job 8WfAP7pV secret-santa-backup-to-pi is enabled with the designed schedule; the manual task 01a2931b… succeeded — snapshot 7cf9bdde holds only app-backup.db and four ads files, no live DB/WAL/SHM/playlist; the scratch rehearsal passed. Remaining gaps: the playlist host directory is excluded (accepted exposure); OpenBao KV santa sub-secrets are platform-uncovered; dev/preprod stay disposable; warning/failure alerting is current (destination id 1 test 200/healthy at 11:24:31Z; assignment verified scheduleId 7 / destinationId 1 — warning+failure on, start/success silent); the separate 26-hour freshness probe is deferred by owner decision (not approved or planned); an OpenBao platform backup design task was approved 2026-12-20 (coverage stays a gap); no production restore has run; future restores require owner order",
@@ -962,6 +1034,24 @@
         "label": "notification-inventory evidence (sanitized)",
         "location": "zerobyte (read-only reads) on the homelab host",
         "detail": "history: destination id 1 was enabled but status=error (2026-12-18 DNS failure) and the santa job had no assignments; activation 2026-12-20: PR #17 merged 11:29:17Z as ec26419…; the destination test returned HTTP 200 (read-back status=healthy, lastError=null) at 11:24:31Z, and the assignment PUT returned 200 with GET verifying Santa scheduleId 7 / destinationId 1 — notifyOnStart=false, notifyOnSuccess=false, notifyOnWarning=true, notifyOnFailure=true; webhook URLs and secret values were not read or recorded"
+      },
+      {
+        "kind": "live_config",
+        "label": "owner-provided tunnel ingress list (exposure)",
+        "location": "Cloudflare Zero Trust dashboard",
+        "detail": "the owner-verified live public-hostname list for the Cloudflare tunnel, 2026-12-20: santa.patates.club → http://caddy:8095 (prod) and santa-staging.patates.club → http://caddy:8094 (preprod); the routes were live but still UI-managed at that read — superseded later that day (~21:13 UTC): the ingress migrated to git, see the post-migration verification entry"
+      },
+      {
+        "kind": "endpoint",
+        "label": "coordinator baseline HTTP check (exposure)",
+        "location": "https://santa.patates.club, https://santa-staging.patates.club",
+        "detail": "coordinator baseline 2026-12-20: the prod hostname answered 200; the staging hostname answered 502 (the preprod container is currently stopped — pre-existing, unrelated to this work)"
+      },
+      {
+        "kind": "live_config",
+        "label": "post-migration verification (exposure)",
+        "location": "cloudflared log + Arcane ReverseProxy sync (selfhosted-deployments PR #25)",
+        "detail": "switch 2026-12-20 ~21:13 UTC: PR #25 merged 21:11:52Z as 03d438c120a1927ec3c4dbaec10ebd262764c26c (ingress now in git at ReverseProxy/cloudflared/config.yml), Arcane ReverseProxy sync lastSyncCommit 03d438c1…, redeploy ran (caddy, pocket-id healthy, cloudflared recreated); cloudflared logged 'Updated to new configuration' at 21:13:36Z — exactly the 13 routes plus the catch-all from the mounted config.yml; hostname checks: santa 200 (prod), santa-staging 502 (preprod stopped, the pre-migration baseline)"
       }
     ]
   }

@@ -687,6 +687,9 @@
         "release": {
           "$ref": "#/$defs/operation"
         },
+        "exposure": {
+          "$ref": "#/$defs/exposure"
+        },
         "backup": {
           "$ref": "#/$defs/backup_operation"
         },
@@ -945,6 +948,131 @@
             "$ref": "#/$defs/reference"
           },
           "description": "Where and when the rehearsal evidence lives (runbook section, run record, report) — required when rehearsed is true."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 512
+        }
+      }
+    },
+    "exposure": {
+      "type": "object",
+      "description": "Public exposure of this application through the locally-managed cloudflared tunnel. The tunnel's ingress lives in git in nyancol/selfhosted-deployments and is applied by the standard Arcane sync + ReverseProxy redeploy — app-factory only records the agreed routes, it never applies anything. One block per environment tier (dev, preprod, prod); each tier carries the public hostnames that publish it under the patates.club zone. A route is recorded planned until the live hostname resolves and the tunnel serves it, and a current route carries dated evidence references — never recorded ahead of verified reality.",
+      "additionalProperties": false,
+      "properties": {
+        "dev": {
+          "$ref": "#/$defs/exposure_tier"
+        },
+        "preprod": {
+          "$ref": "#/$defs/exposure_tier"
+        },
+        "prod": {
+          "$ref": "#/$defs/exposure_tier"
+        }
+      }
+    },
+    "exposure_tier": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status"],
+      "description": "The exposure routes of one environment tier. Mirrors the discipline of operations.backup: status uses the shared vocabulary, a gap must explain itself, and evidence is the record behind any current claim.",
+      "properties": {
+        "status": {
+          "$ref": "#/$defs/status"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 1024
+        },
+        "evidence": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/exposure_evidence"
+          }
+        },
+        "routes": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/exposure_route"
+          }
+        }
+      }
+    },
+    "exposure_route": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hostname", "target", "status"],
+      "description": "One public hostname published through the tunnel for this tier. The hostname is under the patates.club zone and must be unique across every app manifest in the repository; the target is the tunnel ingress target http://caddy:<port>, where <port> is the Caddy listener port in the selfhosted-deployments ReverseProxy stack (1-65535). status=current only after the live route is verified (hostname resolves, tunnel serves it) with dated evidence; planned = the agreed route not yet live; gap = missing or unverified. Enforced by tools/validate.py.",
+      "properties": {
+        "hostname": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9.-]*$",
+          "maxLength": 253,
+          "description": "Public hostname under the patates.club zone (lowercase FQDN; tools/validate.py requires the .patates.club suffix and uniqueness across all app manifests)."
+        },
+        "target": {
+          "type": "string",
+          "pattern": "^http://caddy:[0-9]{1,5}$",
+          "maxLength": 64,
+          "description": "Tunnel ingress target: http://caddy:<port> — the Caddy listener port in the ReverseProxy stack (tools/validate.py checks the 1-65535 range)."
+        },
+        "status": {
+          "$ref": "#/$defs/status"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "evidence": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/exposure_evidence"
+          },
+          "description": "Where the verification of the live route lives, each entry carrying its verification date — required when status is current."
+        }
+      }
+    },
+    "exposure_evidence": {
+      "type": "object",
+      "description": "One evidence reference for an exposure route or tier. Two shapes, mirroring the repository's existing conventions: a repository record (repository + path, the usual pointer) or a direct live read (kind + label + location, the verification.sources vocabulary — for evidence that lives in a dashboard or a probe, not in a file). Either way the entry carries the UTC date it was verified, so a current route's evidence is checkable, not an undated promise. Non-secret reference only.",
+      "additionalProperties": false,
+      "required": ["verified"],
+      "properties": {
+        "repository": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9._-]+$",
+          "maxLength": 256
+        },
+        "path": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "kind": {
+          "enum": ["repo", "api", "endpoint", "live_config", "doc"],
+          "description": "For a live-read entry: the same kind vocabulary as verification.sources. tools/validate.py requires a kind entry to carry a label, and a repository entry to carry both repository and path."
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "location": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "verified": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "UTC date the evidence was verified (same shape as verification.date)."
         },
         "note": {
           "type": "string",
