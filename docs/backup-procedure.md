@@ -663,6 +663,7 @@ the files if they are ever lost).
    (read-only restic access with the repository password held outside
    OpenBao), separate from the OpenBao platform monitoring decision.
 
+
 **Still open (explicitly open after the rollout — owner approval/order
 required):**
 
