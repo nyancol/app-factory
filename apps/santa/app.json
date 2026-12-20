@@ -591,7 +591,7 @@
         "name": "secret-santa-backup-to-pi",
         "cron": "40 03 * * *",
         "timezone": "Europe/Paris",
-        "note": "candidate A pending an explicit owner decision, not a presumed standard: nightly 03:40 Europe/Paris (platform-standard cadence, staggered between places 03:15 and immich 04:35); candidate B is the Santa Operator's recommendation — roughly 30 daily snapshots plus a weekly/monthly long tail; an optional December peak-season add-on at 6-hour cadence (0 */6 * * *, short keepWithin) is also on the table; created through the API flow on owner order"
+        "note": "candidate A pending an explicit owner decision, not a presumed standard: nightly 03:40 Europe/Paris (staggered between places 03:15 and immich 04:35); candidate B is the Santa Operator's recommendation — roughly 30 daily snapshots plus a weekly/monthly long tail; an optional December peak-season add-on at 6-hour cadence (0 */6 * * *, short keepWithin) is also on the table; the job itself is owner-managed in the zerobyte UI (a valid manual option — jobs/schedules are not provisioning-file-supported)"
       },
       "retention": {
         "status": "planned",
@@ -620,10 +620,10 @@
           "status": "planned",
           "reference": {
             "repository": "nyancol/selfhosted-deployments",
-            "path": "Backups/compose.yaml",
-            "note": "where the read-only volume mount lands: an external secret-santa_secret-santa-data volume mounted ro (same shape as places_places-data); exact mount point is the owner's choice, the include paths above are volume-relative"
+            "path": "Backups/provisioning.json",
+            "note": "the provisioned resources: Backups/compose.yaml carries the external read-only volume mount, provisioning.json gains the santa repository and volume entries — new entries only, the nine existing UI-managed resources stay untouched"
           },
-          "note": "the mount lands via a PR in the deployments repository; the repository (rest backend http://192.168.1.121:8000, path secret-santa, name secret-santa-in-pi) and the schedule are then created through zerobyte's API by the approved operator — a short-lived API key stored at secret/tooling/zerobyte-admin under a temporary single-path read grant, read-back verification, then key revocation, secret removal and grant withdrawal (the browser UI is the fallback for one-off corrections, not the standard route); zerobyte supports API keys with expiry and permissions but the instance carries zero keys today, so the flow is untested in practice and endpoint shapes are confirmed at execution; a fresh snapshot must be verified before any status here flips to current"
+          "note": "desired state lands as deployments-repository PRs (the ro mount plus the provisioning.json entries: repository secret-santa-in-pi, rest backend http://192.168.1.121:8000, path secret-santa; volume directory backend at the mount), then the approved operator applies them through the manual Arcane gitops sync for the zerobyte stack plus a project redeploy/recreate — no zerobyte API key is needed for repositories and volumes; the apply is verified against the runtime and the exact resource delta (santa rows healthy, nine pre-existing resources unchanged); the automatic apply-on-merge pipeline was explicitly dropped and is not proposed; the backup job is not provisioning-file-supported and is owner-managed in the browser UI — only if the owner asks the operator to automate those settings does the short-lived secret/tooling/zerobyte-admin key flow engage, with read-back verification and full cleanup; a fresh snapshot must be verified before any status here flips to current"
         },
         {
           "name": "restore runbook",
@@ -643,7 +643,7 @@
         {
           "name": "freshness reporting and alerting",
           "status": "planned",
-          "note": "concretely specified, owner decisions pending: run failures/warnings route through zerobyte's per-schedule notification system, but the only live destination (discord) is in error state (DNS lookup failure, last checked 2026-12-18) and must be repaired or replaced first; the staleness threshold is cadence-aware — 26 hours fits the nightly candidates, roughly 7 hours the optional 6-hour peak-season cadence; the daily ofelia probe (the homelab's JobScheduler already runs a nightly restic check inside the zerobyte container) reads the newest santa snapshot and alerts past the threshold; its credential cannot be the one-off setup key (revoked and removed after rollout) — the owner chooses a dedicated read-only zerobyte API key with expiry and rotation stored via secret/tooling/, or read-only restic access with the repository password held in OpenBao; the ops-data freshness cadence starts once a schedule exists"
+          "note": "concretely specified, owner decisions pending: run failures/warnings route through zerobyte's per-schedule notification system, but the only live destination (discord) is in error state (DNS lookup failure, last checked 2026-12-18) and must be repaired or replaced first; the staleness threshold is cadence-aware — 26 hours fits the nightly candidates, roughly 7 hours the optional 6-hour peak-season cadence; the daily ofelia probe (the homelab's JobScheduler already runs a nightly restic check inside the zerobyte container) reads the newest santa snapshot and alerts past the threshold; its credential is first a no-zerobyte-API option — read-only restic access with the repository password held in OpenBao — and only if the owner chooses API-based probing a dedicated read-only zerobyte API key with expiry and rotation stored via secret/tooling/; the ops-data freshness cadence starts once a schedule exists"
         }
       ]
     },

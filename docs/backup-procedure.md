@@ -98,35 +98,72 @@ in the owning repositories' follow-up work):
   snapshot-plus-integrity-check duration; measure at rollout, not by
   assumption.
 - The hook secret is a scoped random value, not a reusable credential; it is
-  stored in OpenBao under the `secret/tooling/` pattern, given to the
-  zerobyte configuration through the API flow (never a repository or
-  manifest), and rotated on the owner's schedule — note zerobyte stores hook
-  header values as plain text in its own configuration, which is exactly why
-  the secret must stay scoped and rotated.
+  stored in OpenBao under the `secret/tooling/` pattern, given to the zerobyte
+  schedule configuration by the owner (UI, or API on the owner's request;
+  never a repository or a manifest), and rotated on the owner's schedule —
+  note zerobyte stores hook header values as plain text in its own
+  configuration, which is exactly why the secret must stay scoped and
+  rotated.
 - The snapshot endpoint itself must be **authenticated** (it verifies the
   hook secret) and **non-public**: reachable only from the zerobyte
   container/network, never routed through the reverse proxy.
 
-Which method an app uses is an owner decision recorded in its manifest; no
-credential value is ever copied into a repository or a manifest.
+Which method an app uses is an owner decision recorded in its manifest.
+Credentials are real and permanent parts of this design — repository
+passwords, webhook secrets, and any API keys — and they must live only in
+OpenBao or in zerobyte's supported secret references (`env://`, `file://`
+under `/run/secrets/`), never in a Git repository, a manifest, or a log.
 
-## 3. Mount the store into zerobyte (PR in the deployments repository)
+## 3. Desired state: mounts and provisioned resources (deployments PR, manual Arcane apply)
 
-The read-only volume mount is desired state, so it lands as a PR in
-`nyancol/selfhosted-deployments` (`Backups/compose.yaml`): declare the
-application volume `external: true` (zerobyte never creates or writes it) and
-mount it `:ro` into the zerobyte container — same shape as
-`places_places-data` and `lgtm_lgtm-data`. The exact mount point is the
-owner's choice; include paths are store-relative, so they do not depend on it.
-The owner merges and Arcane applies it.
+Everything file-backed lands as desired state in `nyancol/selfhosted-deployments`
+and is applied through the platform's manual Arcane flow — no zerobyte API key
+is involved at any point:
 
-## 4. Create the repository and the schedule (owner order, API first)
+1. **Compose mount PR** (`Backups/compose.yaml`): declare the application
+   volume `external: true` (zerobyte never creates or writes it) and mount it
+   `:ro` into the zerobyte container — same shape as `places_places-data` and
+   `lgtm_lgtm-data`. The exact mount point is the owner's choice; include
+   paths are store-relative, so they do not depend on it.
+2. **Provisioning PR** (`Backups/provisioning.json`): zerobyte v0.46.0's
+   provisioning schema supports **repositories, volumes and secret
+   references** — that is the whole managed scope (verified against the
+   upstream docs and the deployed file's own documentation). Add the santa
+   repository (`secret-santa-in-pi`, rest backend `http://192.168.1.121:8000`,
+   path `secret-santa`) and the volume (directory backend at the mount).
+   Adding *new* entries is safe: only resources carrying a `provisioning_id`
+   are matched by the startup sync, and a file-created resource gets one —
+   the existing nine UI-managed resources must stay untouched (LGTM-only
+   managed scope preserved; no adoption, no duplicates, no deletions).
+3. **Manual apply** — merge to main, then the owner's approved operator runs
+   the Arcane gitops sync for the zerobyte stack (the `Backup` sync) followed
+   by a project redeploy/recreate, so the container restarts with the new
+   compose and provisioning file. The provisioning file is applied once at
+   container startup — an automatic apply-on-merge pipeline was explicitly
+   dropped and is not proposed. Arcane API facts are taken from the live
+   OpenAPI spec of the running instance (v3.3.1, `/api/agents/0/...` paths —
+   the deployments repo's canonical arcane skill still documents v2.17.3
+   `environments/0` paths, a drift already recorded in app-factory's
+   boundaries doc; use live-spec facts, not the stale paths).
+4. **Verify** — read back the runtime (status/health), confirm zerobyte's
+   startup provisioning log, and check the exact resource delta: the new
+   repository and volume rows exist and are healthy, the pre-existing
+   resources are unchanged, and nothing was duplicated or deleted.
 
-zerobyte provisioning files cover repositories and volumes only — jobs,
-schedules, retention, notifications and webhooks stay API/UI-managed
-(`Backups/PROVISIONING.md`). The owner's standard route is configuration
-through zerobyte's API by the approved operator, under the platform's
-credential safeguards:
+## 4. Settings provisioning does not support (owner-managed)
+
+Backup jobs, schedules, retention policies, backup webhooks and notification
+destinations are **not** file-supported in provisioning v0.46.0 (verified
+against the upstream docs and the deployed file's own documentation) — they
+stay API/UI-managed, and provisioning changes require the zerobyte restart
+from step 3 to take effect. The owner creates the santa backup job in the
+**zerobyte browser UI**, which is a valid manual owner option for this tier,
+not a fallback: the job's cron, include and exclude paths, retention, the
+pre/post webhooks and the notification routing are owner-managed settings
+under an explicit owner decision (schedule/retention candidates in step 5).
+
+Only if the owner asks the approved operator to automate these unsupported
+settings through zerobyte's API does the credential flow engage:
 
 1. A **short-lived zerobyte API key** is created for the operation and stored
    in OpenBao at `secret/tooling/zerobyte-admin` (owner-specified path). The
@@ -138,18 +175,13 @@ credential safeguards:
    version at execution time.)
 2. The operator identity receives a **temporary single-path read grant** on
    exactly that KV path (nothing broader), fetches the key, and performs the
-   calls: create the restic repository, create the backup schedule (cron,
-   include and exclude paths, retention, pre/post webhooks, notification
-   routing), then read everything back to verify it matches the approved
-   values.
+   calls, then reads everything back to verify it matches the approved values.
 3. **Cleanup closes the loop:** revoke the API key, remove the
    `secret/tooling/zerobyte-admin` entry, and withdraw the temporary grant.
    A short-lived key that outlives the operation is a finding to report.
 
-The browser UI is the documented fallback for one-off corrections, not the
-standard route. Exact API endpoint shapes are confirmed against the live
-instance during execution; this procedure records the flow and its
-safeguards, not an endpoint reference.
+No zerobyte API key is needed for the provisioned resources (step 3), for the
+owner's UI setup, or for anything else in this procedure by default.
 
 ## 5. Decide schedule and retention (explicit owner decision)
 
@@ -191,19 +223,20 @@ runbooks say.
 - *Silence (the freshness threshold):* run-failure alerts do not catch a
   stopped zerobyte or a paused schedule — no run, no failure event. The
   freshness rule therefore needs an external probe on its own standing
-  credential. The step-4 setup key does **not** qualify: it is revoked and
-  removed when the rollout ends. The probe's access is an owner choice
-  between two shapes: a **dedicated zerobyte API read-only key with an
-  expiry, stored via the `secret/tooling/` pattern and rotated** on the
-  owner's cadence; or **read-only restic repository access** (restic
-  `snapshots`/`check` inside the zerobyte container, with the repository
-  password held in OpenBao — the append-only posture of the REST server is
-  the owner's to confirm). The concrete probe, matching platform practice: a
-  daily job in the homelab's ofelia scheduler (`JobScheduler`, which already
-  runs a nightly restic integrity check inside the zerobyte container) reads
-  the newest santa snapshot and alerts when it is older than the
-  cadence-aware threshold (26 h nightly, roughly 7 h at the 6-hour cadence)
-  or missing, through the same repaired destination.
+  credential. The no-zerobyte-API option comes first: **read-only restic
+  access** (restic `snapshots`/`check` inside the zerobyte container, with
+  the repository password held in OpenBao — the append-only posture of the
+  REST server is the owner's to confirm); this needs no zerobyte API key at
+  all. A **dedicated zerobyte API read-only key with an expiry, stored via
+  the `secret/tooling/` pattern and rotated** on the owner's cadence applies
+  only if the owner chooses API-based probing (it is not the step-4 setup
+  key, which is revoked and removed when the rollout ends). The concrete
+  probe, matching platform practice: a daily job in the homelab's ofelia
+  scheduler (`JobScheduler`, which already runs a nightly restic integrity
+  check inside the zerobyte container) reads the newest santa snapshot and
+  alerts when it is older than the cadence-aware threshold (26 h nightly,
+  roughly 7 h at the 6-hour cadence) or missing, through the same repaired
+  destination.
 
 **Keep it fresh: recurring reporting.** The freshness rule is a standing
 check, not a one-time gate. The app's runbook defines the cadence (santa's
@@ -278,8 +311,8 @@ makes them reviewable without implying they exist.
 |---|---|---|
 | Application data (volumes, files, data store contract) | the application repository | its compose files and data store; the store facts live in the app manifest |
 | Snapshot consistency method (snapshot endpoint/script, integrity check) | the application repository | proposed by PR in the app repository |
-| Read-only mount into zerobyte | `nyancol/selfhosted-deployments` | `Backups/compose.yaml` (via PR) |
-| Repository, schedule, retention, webhooks, notifications | the owner, in live zerobyte | via the API flow with a short-lived OpenBao-held key (provisioning is file-unsupported for these) |
+| Read-only mounts + provisioned repository/volume (desired state) | `nyancol/selfhosted-deployments` | `Backups/compose.yaml` + `Backups/provisioning.json` (via PRs), applied by the manual Arcane sync + project redeploy/recreate |
+| Backup job: schedule, retention, webhooks, notification routing | the owner, in live zerobyte | browser UI (valid manual option) or — only on the owner's request — API via a short-lived OpenBao-held key (provisioning is file-unsupported for these) |
 | Freshness probe and alert channel | the owner | ofelia job (JobScheduler) + repaired/replaced notification destination |
 | Restore runbook | the application repository | `.agents/skills/ops-data/SKILL.md` (santa) |
 | Procedure template and manifest record | `nyancol/app-factory` (this repository) | `docs/backup-procedure.md`, `apps/<slug>/app.json` |
@@ -320,9 +353,10 @@ state on 2026-12-20:
 - **Monitoring:** planned and concretely specified — per-schedule
   failure/warning notifications (blocked by the broken Discord destination)
   plus a daily ofelia freshness probe with a standing read-only credential
-  (dedicated expiring/rotated zerobyte API key or read-only restic access —
-  owner choice) and a cadence-aware threshold (26 h nightly, roughly 7 h at
-  the optional 6-hour cadence).
+  (read-only restic access with the password in OpenBao as the no-API
+  option; a dedicated expiring/rotated zerobyte API key only for API-based
+  probing — owner choice) and a cadence-aware threshold (26 h nightly,
+  roughly 7 h at the optional 6-hour cadence).
 - **Restore:** planned, never rehearsed (no snapshot exists to rehearse
   against); runbook documented in the app repository.
 - **Stale documentation:** the app's ops-data skill describes a nightly prod
@@ -345,10 +379,11 @@ In order, each explicit:
    ops-data runbook update to the snapshot method **and the ordered restore
    sequence** (stop → quarantine old db + sidecars → place → integrity
    check → start → health check).
-3. **PR (selfhosted-deployments):** add `secret-santa_secret-santa-data` as
-   an external read-only volume in `Backups/compose.yaml` (exact mount point
-   is the owner's choice); if the playlist is to be covered, add its host
-   directory as a second read-only bind in the same PR.
+3. **PRs (selfhosted-deployments):** the compose mount
+   (`secret-santa_secret-santa-data` external, read-only; playlist bind if
+   covered) **and** the `Backups/provisioning.json` entries for the santa
+   repository and volume (new entries only — the nine UI-managed resources
+   stay untouched).
 4. **Webhook configuration (owner order):** add the snapshot endpoint's
    origin to `WEBHOOK_ALLOWED_ORIGINS` (with the network path from the
    zerobyte container — compose network or `host.docker.internal:host-gateway`),
@@ -357,23 +392,30 @@ In order, each explicit:
 5. **Schedule, cadence and retention (owner decision):** candidate A, B and
    the optional peak-season add-on are on the table (see step 5); the values
    in the manifest are candidates, not standards.
-6. **Owner order (API flow):** create repository `secret-santa-in-pi` (rest
-   `http://192.168.1.121:8000`, path `secret-santa`) and the schedule through
-   zerobyte's API with a short-lived key from `secret/tooling/zerobyte-admin`
-   under a temporary single-path read grant; verify; then revoke the key,
-   remove the secret and withdraw the grant.
-7. **Monitoring (owner decisions):** repair or replace the broken Discord
+6. **Owner order (apply the desired state):** merge the deployments PRs,
+   then the approved operator runs the Arcane gitops sync for the zerobyte
+   stack (`Backup`) plus a project redeploy/recreate, and verifies runtime,
+   health and the exact resource delta (santa repository `secret-santa-in-pi`
+   and volume healthy, nine pre-existing resources untouched). No zerobyte
+   API key is involved.
+7. **Owner-managed job settings (browser UI, valid manual option):** create
+   the santa backup job with the decided cron, include/exclude paths,
+   retention, pre/post webhooks and notification routing; only if the owner
+   asks the operator to automate these unsupported settings does the
+   short-lived `secret/tooling/zerobyte-admin` key flow engage, with
+   read-back verification and full cleanup.
+8. **Monitoring (owner decisions):** repair or replace the broken Discord
    notification destination, route the santa schedule's failure/warning
    events to it, and place the daily ofelia freshness probe with a standing
-   read-only credential (dedicated expiring/rotated zerobyte API key, or
-   read-only restic access with the password held in OpenBao) and the
-   cadence-aware threshold; for cold-copy hooks, treat a failed post-backup
-   start hook as an alert the on-call closes only after the container is
-   verified running again.
-8. **Playlist coverage (owner decision):** a read-only zerobyte directory
+   read-only credential (read-only restic access with the password held in
+   OpenBao as the no-API option; a dedicated expiring/rotated zerobyte API
+   key only for API-based probing) and the cadence-aware threshold; for
+   cold-copy hooks, treat a failed post-backup start hook as an alert the
+   on-call closes only after the container is verified running again.
+9. **Playlist coverage (owner decision):** a read-only zerobyte directory
    volume over the playlist host path, a host-file copy, a documented
    operator procedure, or accepted exposure.
-9. **Re-verify read-only:** fresh snapshot present with the full include set
+10. **Re-verify read-only:** fresh snapshot present with the full include set
    → flip coverage/schedule/retention to `current` in the manifest (with the
    evidence references the validator now requires); a completed rehearsal
    with recorded evidence → `restore` follows. Nothing flips before that.
