@@ -128,22 +128,29 @@ is involved at any point:
 2. **Provisioning PR** (`Backups/provisioning.json`): zerobyte v0.46.0's
    provisioning schema supports **repositories, volumes and secret
    references** — that is the whole managed scope (verified against the
-   upstream docs and the deployed file's own documentation). Add the santa
+   upstream docs and the deployed file's own documentation). The entries
+   below are **an unapplied proposal**: the approved provisioning scope
+   today is LGTM-only — no additional resources are approved yet, the nine
+   pre-existing UI-managed resources stay UI-managed, and the automatic
+   main-merge apply was canceled — so widening the scope to santa requires
+   explicit owner approval before this PR is opened. Only then the santa
    repository (`secret-santa-in-pi`, rest backend `http://192.168.1.121:8000`,
-   path `secret-santa`) and the volume (directory backend at the mount).
-   Adding *new* entries is safe: only resources carrying a `provisioning_id`
-   are matched by the startup sync, and a file-created resource gets one —
-   the existing nine UI-managed resources must stay untouched (LGTM-only
-   managed scope preserved; no adoption, no duplicates, no deletions).
-3. **Manual apply** — merge to main, then the owner's approved operator runs
-   the Arcane gitops sync for the zerobyte stack (the `Backup` sync) followed
-   by a project redeploy/recreate, so the container restarts with the new
-   compose and provisioning file. The provisioning file is applied once at
-   container startup — an automatic apply-on-merge pipeline was explicitly
-   dropped and is not proposed. Arcane API facts are taken from the live
-   OpenAPI spec of the running instance (v3.3.1, `/api/agents/0/...` paths —
-   the deployments repo's canonical arcane skill still documents v2.17.3
-   `environments/0` paths, a drift already recorded in app-factory's
+   path `secret-santa`) and the volume (directory backend at the mount) are
+   added. Adding *new* entries is safe: only resources carrying a
+   `provisioning_id` are matched by the startup sync, and a file-created
+   resource gets one — the existing nine UI-managed resources must stay
+   untouched (no adoption, no duplicates, no deletions).
+3. **Manual apply (separate owner approval)** — merge to main, then the
+   owner's approved operator runs the Arcane gitops sync for the zerobyte
+   stack (the `Backup` sync) followed by a project redeploy/recreate, so the
+   container restarts with the new compose and provisioning file. The
+   provisioning file is applied once at container startup; production
+   application of the santa entries is itself an explicit owner approval
+   through this manual flow — an automatic apply-on-merge pipeline was
+   explicitly dropped and is not proposed. Arcane API facts are taken from
+   the live OpenAPI spec of the running instance (v3.3.1, `/api/agents/0/...`
+   paths — the deployments repo's canonical arcane skill still documents
+   v2.17.3 `environments/0` paths, a drift already recorded in app-factory's
    boundaries doc; use live-spec facts, not the stale paths).
 4. **Verify** — read back the runtime (status/health), confirm zerobyte's
    startup provisioning log, and check the exact resource delta: the new
@@ -382,8 +389,9 @@ In order, each explicit:
 3. **PRs (selfhosted-deployments):** the compose mount
    (`secret-santa_secret-santa-data` external, read-only; playlist bind if
    covered) **and** the `Backups/provisioning.json` entries for the santa
-   repository and volume (new entries only — the nine UI-managed resources
-   stay untouched).
+   repository and volume — an unapplied proposal requiring explicit owner
+   approval first, because the approved provisioning scope today is
+   LGTM-only and the nine UI-managed resources stay untouched.
 4. **Webhook configuration (owner order):** add the snapshot endpoint's
    origin to `WEBHOOK_ALLOWED_ORIGINS` (with the network path from the
    zerobyte container — compose network or `host.docker.internal:host-gateway`),
@@ -392,12 +400,13 @@ In order, each explicit:
 5. **Schedule, cadence and retention (owner decision):** candidate A, B and
    the optional peak-season add-on are on the table (see step 5); the values
    in the manifest are candidates, not standards.
-6. **Owner order (apply the desired state):** merge the deployments PRs,
-   then the approved operator runs the Arcane gitops sync for the zerobyte
-   stack (`Backup`) plus a project redeploy/recreate, and verifies runtime,
-   health and the exact resource delta (santa repository `secret-santa-in-pi`
-   and volume healthy, nine pre-existing resources untouched). No zerobyte
-   API key is involved.
+6. **Owner order (apply the desired state):** with the owner-approved
+   widened provisioning scope, merge the deployments PRs, then the approved
+   operator runs the Arcane gitops sync for the zerobyte stack (`Backup`)
+   plus a project redeploy/recreate, and verifies runtime, health and the
+   exact resource delta (santa repository `secret-santa-in-pi` and volume
+   healthy, nine pre-existing resources untouched). No zerobyte API key is
+   involved.
 7. **Owner-managed job settings (browser UI, valid manual option):** create
    the santa backup job with the decided cron, include/exclude paths,
    retention, pre/post webhooks and notification routing; only if the owner
