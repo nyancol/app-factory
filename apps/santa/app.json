@@ -613,7 +613,7 @@
         {
           "name": "zerobyte coverage",
           "status": "gap",
-          "note": "exact inventory from a fresh consistent read-only database copy on 2026-12-20: five repositories (vaultwarden-in-pi, immich-in-pi, pocketid-in-pi, places-in-pi, LGTM in Pi, all healthy), six volumes (Caddy, Immich, Pocket-ID, VaultWarden, Places, LGTM) and five enabled schedules all last-success (pocket-id 00:48, vaultwarden 01:33, LGTM 02:25, places 03:15, immich 04:35 Europe/Paris, all keepLast 10); there is no Secret Santa repository, volume, schedule or task row, and the live zerobyte container mounts no santa path (no API key needed)"
+          "note": "exact inventory from fresh consistent read-only database copies on 2026-12-20 (re-read twice the same day, last at 00:21Z): five repositories (vaultwarden-in-pi, immich-in-pi, pocketid-in-pi, places-in-pi, LGTM in Pi, all healthy), six volumes (Caddy, Immich, Pocket-ID, VaultWarden, Places, LGTM) and five enabled schedules all last-success (pocket-id 00:48, vaultwarden 01:33, LGTM 02:25, places 03:15, immich 04:35 Europe/Paris, all keepLast 10); there is no Secret Santa repository, volume, schedule or task row, and the live zerobyte container mounts no santa path (no API key needed); an operator report claiming nightly santa snapshots into secret-santa-in-pi was checked against this inventory and does not hold — the names exist only in documentation, not in the scheduler"
         },
         {
           "name": "proposed zerobyte configuration",
@@ -629,6 +629,11 @@
           "name": "restore runbook",
           "status": "planned",
           "note": "the stop/restore-into-volume/start/integrity-check sequence with a rehearsal-first policy is documented in the ops-data skill but has never been verified against a real santa snapshot because none exists"
+        },
+        {
+          "name": "freshness reporting",
+          "status": "planned",
+          "note": "the standing freshness check (newest snapshot under 26 hours and containing the full include set, reported with schedule status and any error, counts and verdicts only) is defined in the ops-data skill — before any rollback, in the weekly reliability report, or on request — but has nothing to report on until the schedule and its snapshots exist; the cadence starts with coverage and flips to current only when a running report is verified"
         }
       ]
     },
@@ -732,7 +737,7 @@
         "kind": "live_config",
         "label": "zerobyte backup inventory",
         "location": "/var/lib/zerobyte/data/zerobyte.db (fresh consistent read-only copy via docker cp, opened read-only)",
-        "detail": "repositories, volumes, schedules (cron, retention, retries, include paths) and the full task history re-inspected read-only on 2026-12-20; no Secret Santa repository, volume, schedule or task row exists"
+        "detail": "repositories, volumes, schedules (cron, retention, retries, include paths) and the full task history re-inspected read-only on 2026-12-20 (two consistent copies the same day, last at 00:21Z); no Secret Santa repository, volume, schedule or task row exists"
       },
       {
         "kind": "live_config",

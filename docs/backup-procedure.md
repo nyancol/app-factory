@@ -89,6 +89,15 @@ the full include set. Only then may the manifest's `coverage` items, and the
 happens the whole `operations.backup` block stays `gap`, whatever the
 runbooks say.
 
+**Keep it fresh: recurring reporting.** The freshness rule is a standing
+check, not a one-time gate. The app's runbook defines the cadence (santa's
+ops-data skill: check before any rollback, in the weekly reliability report,
+or whenever asked); the report states the newest snapshot's age, the
+schedule's last status and any error — counts and verdicts only, never row
+contents. The reporting itself only starts once coverage exists: with no
+snapshot source there is nothing to report on, and the cadence stays
+`planned` in the manifest like the schedule it watches.
+
 ## 6. Verify restores, not just backups
 
 A restore runs only on explicit owner order, rehearsal first:
@@ -149,8 +158,12 @@ state on 2026-12-20:
   sub-secrets (platform coverage — see the gaps).
 - **Disposable:** the preprod preview volume and the dev checkout database.
 - **Coverage:** gap — no santa repository, volume, schedule or task exists in
-  zerobyte (fresh read-only inventory 2026-12-20) and the volume is not
-  mounted into zerobyte.
+  zerobyte (fresh read-only inventories 2026-12-20, re-read again at
+  00:21Z the same day) and the volume is not mounted into zerobyte. A
+  conflicting operator report claiming nightly santa snapshots into
+  `secret-santa-in-pi` was checked against this live evidence and does not
+  hold: those names exist only in documentation and proposals, not in the
+  scheduler.
 - **Schedule / retention:** planned — nightly `40 03 * * *` Europe/Paris,
   `keep last 10`, up to 2 retries 15 minutes apart.
 - **Restore:** planned, never rehearsed (no snapshot exists to rehearse
@@ -178,6 +191,9 @@ In order, each explicit:
 5. **PR (secret-santa):** update `.agents/skills/ops-data/SKILL.md` so the
    runbook matches reality once the schedule is live (today it describes
    coverage that does not exist).
-6. **Re-verify read-only:** fresh snapshot present with the full include set
+6. **Start the freshness reporting:** once a schedule exists, fold the
+   freshness check into the owner's weekly reliability report and the
+   pre-rollback check.
+7. **Re-verify read-only:** fresh snapshot present with the full include set
    → flip coverage/schedule/retention to `current` in the manifest; a
    completed rehearsal → `restore` follows. Nothing flips before that.
