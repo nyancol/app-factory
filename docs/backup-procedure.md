@@ -354,7 +354,7 @@ or whenever asked); the report states the newest snapshot's age, the
 schedule's last status and any error — counts and verdicts only, never row
 contents. The reporting itself only starts once coverage exists — for
 santa that condition is met (coverage is current); the notification
-test/assignment are live, and the freshness probe remains deferred by
+test and assignment are live, and the freshness probe remains deferred by
 owner decision.
 
 ## 7. Verify restores, not just backups
