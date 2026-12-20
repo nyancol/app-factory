@@ -556,13 +556,13 @@
     "exposure": {
       "prod": {
         "status": "current",
-        "note": "the prod public hostname is live and public today, owner-verified from the Cloudflare Zero Trust dashboard ingress list on 2026-12-20 — but still UI-managed: the git adoption migration (ingress into nyancol/selfhosted-deployments, applied by the standard Arcane sync + ReverseProxy redeploy) is in flight under item 66, and a post-migration verification evidence entry will be added once the locally-managed switch is done",
+        "note": "the prod public hostname is live and now managed from git (migrated from the Cloudflare UI on 2026-12-20, item 66): the locally-managed cloudflared loads the ingress from the mounted config.yml in nyancol/selfhosted-deployments, applied by the standard Arcane ReverseProxy sync + redeploy; app-factory never applies anything",
         "routes": [
           {
             "hostname": "places.patates.club",
             "target": "http://caddy:8093",
             "status": "current",
-            "note": "live since the owner-verified 2026-12-20 Zero Trust dashboard ingress list (item 66): public today but still UI-managed — the git adoption migration is in flight, and a post-migration verification evidence entry will be added once the locally-managed switch is done",
+            "note": "live and managed from git since the 2026-12-20 migration from the Cloudflare UI (item 66): the locally-managed cloudflared loads it from the mounted config.yml; the pre-migration owner-verified ingress list, the baseline check and the post-migration verification are recorded in the evidence",
             "evidence": [
               {
                 "kind": "live_config",
@@ -577,6 +577,13 @@
                 "location": "https://places.patates.club",
                 "verified": "2026-12-20",
                 "note": "HTTP 200 — prod baseline"
+              },
+              {
+                "repository": "nyancol/selfhosted-deployments",
+                "path": "ReverseProxy/cloudflared/config.yml",
+                "ref": "03d438c120a1927ec3c4dbaec10ebd262764c26c",
+                "verified": "2026-12-20",
+                "note": "post-migration verification: the route is in the git-managed ingress — PR #25 merged 2026-12-20T21:11:52Z as 03d438c1…, Arcane ReverseProxy sync lastSyncCommit 03d438c1…, cloudflared recreated; its log line 'Updated to new configuration' (2026-12-20T21:13:36Z) lists exactly the 13 routes plus the catch-all from the mounted config.yml; hostname check HTTP 200"
               }
             ]
           }
@@ -584,13 +591,13 @@
       },
       "preprod": {
         "status": "current",
-        "note": "the preprod public hostname is live and public today, owner-verified from the Cloudflare Zero Trust dashboard ingress list on 2026-12-20 — but still UI-managed: the git adoption migration (ingress into nyancol/selfhosted-deployments, applied by the standard Arcane sync + ReverseProxy redeploy) is in flight under item 66, and a post-migration verification evidence entry will be added once the locally-managed switch is done",
+        "note": "the preprod public hostname is live and now managed from git (migrated from the Cloudflare UI on 2026-12-20, item 66): the locally-managed cloudflared loads the ingress from the mounted config.yml in nyancol/selfhosted-deployments, applied by the standard Arcane ReverseProxy sync + redeploy; the preprod containers are currently stopped, so the public route answers 502 — identical to the pre-migration baseline",
         "routes": [
           {
             "hostname": "places-staging.patates.club",
             "target": "http://caddy:8092",
             "status": "current",
-            "note": "live since the owner-verified 2026-12-20 Zero Trust dashboard ingress list (item 66): public today but still UI-managed — the git adoption migration is in flight, and a post-migration verification evidence entry will be added once the locally-managed switch is done",
+            "note": "live and managed from git since the 2026-12-20 migration from the Cloudflare UI (item 66): the locally-managed cloudflared loads it from the mounted config.yml; the pre-migration owner-verified ingress list, the baseline check and the post-migration verification are recorded in the evidence — the stopped preprod container answers 502, identical to the pre-migration baseline",
             "evidence": [
               {
                 "kind": "live_config",
@@ -605,6 +612,13 @@
                 "location": "https://places-staging.patates.club",
                 "verified": "2026-12-20",
                 "note": "HTTP 502 — the preprod container is currently stopped (the preview slot only runs while a preview is requested); pre-existing and unrelated to this work"
+              },
+              {
+                "repository": "nyancol/selfhosted-deployments",
+                "path": "ReverseProxy/cloudflared/config.yml",
+                "ref": "03d438c120a1927ec3c4dbaec10ebd262764c26c",
+                "verified": "2026-12-20",
+                "note": "post-migration verification: the route is in the git-managed ingress — PR #25 merged 2026-12-20T21:11:52Z as 03d438c1…, Arcane ReverseProxy sync lastSyncCommit 03d438c1…, cloudflared recreated; its log line 'Updated to new configuration' (2026-12-20T21:13:36Z) lists exactly the 13 routes plus the catch-all from the mounted config.yml; hostname check HTTP 502 — the preprod container is stopped, identical to the pre-migration baseline (unrelated to the switch)"
               }
             ]
           }
@@ -966,13 +980,19 @@
         "kind": "live_config",
         "label": "owner-provided tunnel ingress list (exposure)",
         "location": "Cloudflare Zero Trust dashboard",
-        "detail": "the owner-verified live public-hostname list for the Cloudflare tunnel, 2026-12-20: places.patates.club → http://caddy:8093 (prod) and places-staging.patates.club → http://caddy:8092 (preprod); the routes are live but still UI-managed — the git adoption migration is in flight under item 66"
+        "detail": "the owner-verified live public-hostname list for the Cloudflare tunnel, 2026-12-20: places.patates.club → http://caddy:8093 (prod) and places-staging.patates.club → http://caddy:8092 (preprod); the routes were live but still UI-managed at that read — superseded later that day (~21:13 UTC): the ingress migrated to git, see the post-migration verification entry"
       },
       {
         "kind": "endpoint",
         "label": "coordinator baseline HTTP check (exposure)",
         "location": "https://places.patates.club, https://places-staging.patates.club",
         "detail": "coordinator baseline 2026-12-20: the prod hostname answered 200; the staging hostname answered 502 (the preprod container is currently stopped — pre-existing, unrelated to this work)"
+      },
+      {
+        "kind": "live_config",
+        "label": "post-migration verification (exposure)",
+        "location": "cloudflared log + Arcane ReverseProxy sync (selfhosted-deployments PR #25)",
+        "detail": "switch 2026-12-20 ~21:13 UTC: PR #25 merged 21:11:52Z as 03d438c120a1927ec3c4dbaec10ebd262764c26c (ingress now in git at ReverseProxy/cloudflared/config.yml), Arcane ReverseProxy sync lastSyncCommit 03d438c1…, redeploy ran (caddy, pocket-id healthy, cloudflared recreated); cloudflared logged 'Updated to new configuration' at 21:13:36Z — exactly the 13 routes plus the catch-all from the mounted config.yml; hostname checks: places 200 (prod), places-staging 502 (preprod stopped, the pre-migration baseline)"
       }
     ]
   }
