@@ -1,0 +1,63 @@
+{
+  "$schema": "../../../schemas/app-manifest.schema.json",
+  "manifest_version": 1,
+  "application": {
+    "slug": "example",
+    "name": "Example App",
+    "repository": "nyancol/example-app",
+    "owners": [{ "kind": "github", "id": "nyancol" }]
+  },
+  "environments": {
+    "prod": {
+      "status": "planned",
+      "secrets": {
+        "openbao": {
+          "kv_mount": "secret",
+          "kv_prefix": "example/prod",
+          "sources": [
+            { "name": "app", "fields": ["app_origin", "session_secret"], "status": "planned" }
+          ]
+        }
+      }
+    }
+  },
+  "operations": {
+    "exposure": {
+      "prod": {
+        "status": "planned",
+        "note": "owner decision on record (item 66): the prod public hostname moves to the locally-managed cloudflared tunnel; pending the tunnel migration in selfhosted-deployments and the one-time DNS CNAMEs",
+        "routes": [
+          {
+            "hostname": "example-app.patates.club",
+            "target": "http://caddy:8080",
+            "status": "planned",
+            "note": "planned per owner decision (item 66): the route is not live yet — pending the tunnel migration in selfhosted-deployments and the one-time DNS CNAMEs"
+          }
+        ]
+      },
+      "preprod": {
+        "status": "planned",
+        "note": "owner decision on record (item 66): the preprod public hostname moves to the locally-managed cloudflared tunnel; pending the tunnel migration in selfhosted-deployments and the one-time DNS CNAMEs",
+        "routes": [
+          {
+            "hostname": "example-app-staging.patates.club",
+            "target": "http://caddy:8081",
+            "status": "planned",
+            "note": "planned per owner decision (item 66): the route is not live yet — pending the tunnel migration in selfhosted-deployments and the one-time DNS CNAMEs"
+          }
+        ]
+      }
+    }
+  },
+  "verification": {
+    "date": "2026-12-20",
+    "sources": [
+      {
+        "kind": "doc",
+        "label": "onboarding plan",
+        "location": "docs/manifest.md",
+        "detail": "fixture: planned exposure routes carry no evidence and claim nothing current"
+      }
+    ]
+  }
+}

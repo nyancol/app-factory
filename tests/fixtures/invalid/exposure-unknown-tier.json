@@ -1,0 +1,50 @@
+{
+  "$schema": "../../../schemas/app-manifest.schema.json",
+  "manifest_version": 1,
+  "application": {
+    "slug": "example",
+    "name": "Example App",
+    "repository": "nyancol/example-app",
+    "owners": [{ "kind": "github", "id": "nyancol" }]
+  },
+  "environments": {
+    "prod": {
+      "status": "planned",
+      "secrets": {
+        "openbao": {
+          "kv_mount": "secret",
+          "kv_prefix": "example/prod",
+          "sources": [
+            { "name": "app", "fields": ["app_origin", "session_secret"], "status": "planned" }
+          ]
+        }
+      }
+    }
+  },
+  "operations": {
+    "exposure": {
+      "staging": {
+        "status": "planned",
+        "routes": [
+          {
+            "hostname": "example-app.patates.club",
+            "target": "http://caddy:8080",
+            "status": "planned",
+            "note": "fixture: exposure tiers are the canonical environments; a staging key is rejected"
+          }
+        ]
+      }
+    }
+  },
+  "verification": {
+    "date": "2026-12-20",
+    "sources": [
+      {
+        "kind": "doc",
+        "label": "onboarding plan",
+        "location": "docs/manifest.md",
+        "detail": "fixture: unknown exposure tiers are rejected (preprod is the test tier)"
+      }
+    ]
+  }
+}

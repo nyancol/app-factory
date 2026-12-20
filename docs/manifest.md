@@ -133,6 +133,36 @@ Every significant block carries a `status`:
 `verification.date`. Anything with a stale date is a prompt to re-verify,
 not a statement about today.
 
+## Public exposure
+
+`operations.exposure` records how an application is published to the
+internet: one block per environment tier (`dev`, `preprod`, `prod`), each
+carrying `status`, `note`, optional `evidence` and a `routes` list. A route
+pairs a public `hostname` with the tunnel ingress `target`:
+
+- the `hostname` is a public name under the `patates.club` zone. The
+  validator rejects any other zone and requires hostnames to be unique
+  within the manifest and across every app manifest in the repository — a
+  public hostname must point at exactly one target.
+- the `target` is `http://caddy:<port>`: the Caddy listener port in the
+  `selfhosted-deployments` ReverseProxy stack (checked 1-65535). The
+  locally-managed cloudflared tunnel's ingress points there.
+
+The ingress itself lives in git in `nyancol/selfhosted-deployments` and is
+applied by the standard Arcane sync + ReverseProxy redeploy; app-factory
+only records the agreed routes and never applies anything (see
+[`docs/boundaries.md`](boundaries.md)).
+
+Routes follow the shared status vocabulary with the discipline of
+`operations.backup`: `current` means the live route was verified — the
+hostname resolves and the tunnel serves it — and then the route must carry
+evidence references whose `verified` field records the verification date;
+`planned` means the agreed route is not live yet (no evidence, no live
+claim); `gap` means missing or unverified and must explain itself with a
+note. Routes are never recorded ahead of verified reality: a planned route
+stays planned until a fresh verification passes and its dated evidence is
+recorded.
+
 ## Secret handling
 
 - `secrets.openbao.sources[]` is a **field-name inventory**: `name` is the KV
@@ -175,8 +205,8 @@ not a statement about today.
   - `observability` — stack, canonical definition reference, OTLP endpoint
     (`unset` when the tier deliberately stays dark), network,
     `service_name`, `resource_attributes`, version source.
-- `operations` — `build`, `release`, `backup`, `rotation`, `drift`,
-  `audit`, `offboarding`; each with `status`, optional `evidence`
+- `operations` — `build`, `release`, `exposure`, `backup`, `rotation`,
+  `drift`, `audit`, `offboarding`; each with `status`, optional `evidence`
   references and `detail[]` items that carry their own status. The `backup`
   operation additionally supports structured, optional `coverage[]` (one item
   per data store, with its include set, disposable flag and `evidence`
@@ -185,7 +215,9 @@ not a statement about today.
   rehearsed flag, rehearsal `evidence` references) sub-blocks; the other
   operations and both backup shapes validate side by side. The reusable
   procedure behind the structured blocks is
-  [`docs/backup-procedure.md`](backup-procedure.md).
+  [`docs/backup-procedure.md`](backup-procedure.md). The `exposure`
+  operation records the public routes per tier through the locally-managed
+  cloudflared tunnel (see [Public exposure](#public-exposure)).
 - `verification` — `date` and `sources[]` (kind `repo`/`api`/`endpoint`/
   `live_config`/`doc`, label, location, ref, detail).
 
@@ -207,6 +239,11 @@ Cross-field consistency rules enforced beyond the schema:
   restore: `rehearsed: true`; coverage item: store + include set) **and its
   `evidence` references**; and a rehearsed restore requires recorded
   rehearsal `evidence` references.
+- exposure rules: a route's `hostname` must end with `.patates.club` and be
+  unique within the manifest and across all app manifests in the
+  repository; its `target` must be `http://caddy:<port>` (1-65535); and a
+  `current` exposure route requires `evidence` references that each record
+  a verification date.
 
 ## Validation
 

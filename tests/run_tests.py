@@ -120,6 +120,33 @@ EXPECTED_FAILURES = {
     "backup-current-retention-without-evidence.json": [
         "a 'current' backup retention must record evidence references",
     ],
+    "exposure-unknown-tier.json": [
+        "unknown property 'staging'",
+        "unknown exposure tier 'staging' (canonical: dev, preprod, prod)",
+    ],
+    "exposure-hostname-outside-zone.json": [
+        "must end with '.patates.club'",
+    ],
+    "exposure-target-not-caddy.json": [
+        "must be http://caddy:<port>",
+    ],
+    "exposure-target-port-range.json": [
+        "is outside the valid range 1-65535",
+    ],
+    "exposure-current-route-without-evidence.json": [
+        "a 'current' exposure route must record evidence references",
+    ],
+    "exposure-current-evidence-without-verified-date.json": [
+        "missing required property 'verified'",
+        "must carry a verification date",
+    ],
+    "exposure-duplicate-hostname.json": [
+        "is already recorded in this manifest",
+    ],
+    "exposure-cross-manifest-duplicate.json": [
+        "is already recorded in apps/santa/app.json",
+        "unique across all app manifests",
+    ],
 }
 
 
@@ -134,6 +161,7 @@ def errors_for(path):
     errors = []
     validator.schema_validate(manifest, schema, schema, "$", errors)
     validator.semantic_checks(manifest, errors)
+    validator.cross_manifest_checks(manifest, path, errors)
     return errors
 
 
@@ -831,6 +859,140 @@ class ValidatorTests(unittest.TestCase):
                 f"{bad!r} should be rejected",
             )
 
+    def test_exposure_route_rules(self):
+        """The exposure rules: hostnames end with .patates.club, targets are
+        http://caddy:<port> (port 1-65535), unknown tiers are rejected, gap
+        routes explain themselves, and a 'current' route requires evidence
+        references that each record their verification date. Planned routes
+        need no evidence; fully evidenced current routes pass."""
+        base = json.loads((FIXTURES_VALID / "minimal.json").read_text())
+
+        def with_exposure(exposure):
+            manifest = json.loads(json.dumps(base))
+            manifest["operations"] = {"exposure": exposure}
+            errors = []
+            validator.semantic_checks(manifest, errors)
+            return errors
+
+        def expect_rule(exposure, substring):
+            errors = with_exposure(exposure)
+            self.assertTrue(
+                any(substring in message for _, message in errors),
+                f"expected {substring!r} in {[m for _, m in errors]}",
+            )
+
+        def route(**overrides):
+            item = {
+                "hostname": "example-app.patates.club",
+                "target": "http://caddy:8080",
+                "status": "planned",
+            }
+            item.update(overrides)
+            return item
+
+        # a planned route carries no evidence and passes
+        self.assertEqual(with_exposure({"prod": {"status": "planned", "routes": [route()]}}), [])
+        # canonical tiers only (preprod is the test tier, staging is not one)
+        expect_rule(
+            {"staging": {"status": "planned", "routes": [route()]}},
+            "unknown exposure tier 'staging' (canonical: dev, preprod, prod)",
+        )
+        # the hostname zone
+        expect_rule(
+            {"prod": {"status": "planned", "routes": [route(hostname="example-app.example.com")]}},
+            "must end with '.patates.club'",
+        )
+        # the target is the ReverseProxy Caddy listener
+        expect_rule(
+            {"prod": {"status": "planned", "routes": [route(target="http://example-app:3000")]}},
+            "must be http://caddy:<port>",
+        )
+        expect_rule(
+            {"prod": {"status": "planned", "routes": [route(target="https://caddy:8080")]}},
+            "must be http://caddy:<port>",
+        )
+        # the port is checked for range, not only shape
+        expect_rule(
+            {"prod": {"status": "planned", "routes": [route(target="http://caddy:99999")]}},
+            "is outside the valid range 1-65535",
+        )
+        expect_rule(
+            {"prod": {"status": "planned", "routes": [route(target="http://caddy:0")]}},
+            "is outside the valid range 1-65535",
+        )
+        # a current route carries dated evidence references
+        expect_rule(
+            {"prod": {"status": "current", "routes": [route(status="current")]}},
+            "a 'current' exposure route must record evidence references",
+        )
+        expect_rule(
+            {"prod": {"status": "current", "routes": [route(
+                status="current",
+                evidence=[{"repository": "nyancol/example-app", "path": "docs/route-verification.md"}],
+            )]}},
+            "must carry a verification date",
+        )
+        # the generic gap rule reaches into exposure routes
+        expect_rule(
+            {"prod": {"status": "planned", "routes": [route(status="gap")]}},
+            "status 'gap' requires a 'note'",
+        )
+        # the positive cases: the planned and the evidenced-current fixtures
+        self.assertEqual(errors_for(FIXTURES_VALID / "exposure-planned.json"), [])
+        self.assertEqual(errors_for(FIXTURES_VALID / "exposure-current-evidenced.json"), [])
+
+    def test_exposure_hostname_uniqueness(self):
+        """A public hostname must be unique within the manifest and across
+        ALL app manifests in the repository — a hostname points at exactly
+        one target."""
+        base = json.loads((FIXTURES_VALID / "minimal.json").read_text())
+
+        def with_exposure(exposure, path=None):
+            manifest = json.loads(json.dumps(base))
+            manifest["operations"] = {"exposure": exposure}
+            errors = []
+            validator.semantic_checks(manifest, errors)
+            validator.cross_manifest_checks(
+                manifest, path or (FIXTURES_VALID / "minimal.json"), errors
+            )
+            return errors
+
+        def route():
+            return {
+                "hostname": "example-app.patates.club",
+                "target": "http://caddy:8080",
+                "status": "planned",
+            }
+
+        # the same hostname twice in one manifest (across tiers) is rejected
+        errors = with_exposure({
+            "prod": {"status": "planned", "routes": [route()]},
+            "preprod": {"status": "planned", "routes": [route()]},
+        })
+        self.assertTrue(
+            any("is already recorded in this manifest" in message for _, message in errors),
+            errors,
+        )
+        # the real manifests' hostnames are mutually unique
+        for manifest_path in REAL_MANIFESTS:
+            with self.subTest(manifest=str(manifest_path.relative_to(REPO_ROOT))):
+                errors = []
+                validator.cross_manifest_checks(
+                    validator.load_manifest(manifest_path), manifest_path, errors
+                )
+                self.assertEqual(errors, [])
+        # a hostname colliding with a real app manifest is rejected by the
+        # cross-manifest rule
+        errors = errors_for(FIXTURES_INVALID / "exposure-cross-manifest-duplicate.json")
+        self.assertTrue(
+            any(
+                "is already recorded in apps/santa/app.json" in message
+                and "unique across all app manifests" in message
+                for _, message in errors
+            ),
+            errors,
+        )
+
     def test_places_dev_records_boot_gap(self):
         """A non-booting development environment must not be presented as
         current/healthy: the dev tier and its deployment are a gap because the
@@ -908,6 +1070,21 @@ class SchemaTests(unittest.TestCase):
         schema = load_schema()
         self.assertEqual(schema["$defs"]["status"]["enum"], ["current", "planned", "gap"])
 
+    def test_exposure_schema_shape(self):
+        schema = load_schema()
+        self.assertIn("exposure", schema["$defs"]["operations"]["properties"])
+        exposure = schema["$defs"]["exposure"]
+        self.assertEqual(set(exposure["properties"].keys()), {"dev", "preprod", "prod"})
+        self.assertFalse(exposure["additionalProperties"])
+        tier = schema["$defs"]["exposure_tier"]
+        self.assertEqual(tier["required"], ["status"])
+        route = schema["$defs"]["exposure_route"]
+        self.assertEqual(route["required"], ["hostname", "target", "status"])
+        self.assertEqual(route["properties"]["target"]["pattern"], "^http://caddy:[0-9]{1,5}$")
+        evidence = schema["$defs"]["exposure_evidence"]
+        self.assertEqual(evidence["required"], ["repository", "path", "verified"])
+        self.assertEqual(evidence["properties"]["verified"]["pattern"], "^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+
 
 class ReferenceImplementationCrossCheck(unittest.TestCase):
     """Active only when the optional jsonschema package is available."""
@@ -939,6 +1116,7 @@ def _semantic_only_failure(instance, name):
     """Fixtures that only violate app-factory semantic rules pass pure schema validation."""
     errors = []
     validator.semantic_checks(instance, errors)
+    validator.cross_manifest_checks(instance, FIXTURES_INVALID / name, errors)
     return bool(errors)
 
 

@@ -23,6 +23,11 @@ schemas/app-manifest.schema.json plus app-factory semantic rules:
       restore, coverage) must carry the fact that makes it verifiable AND
       its evidence references; a rehearsed restore flag requires recorded
       rehearsal evidence.
+   8. Exposure rules: public hostnames must end with .patates.club, be
+      unique within the manifest and across ALL app manifests in the
+      repository, and their targets must be http://caddy:<port> (the
+      ReverseProxy Caddy listener, port 1-65535); a 'current' route must
+      carry evidence references that each record their verification date.
 
 Environment model: dev / preprod / prod only. preprod is the single test
 tier; the existing name is canonical and must not be renamed to "test"
@@ -270,6 +275,13 @@ _CRON_FIELD_SRC = (
 )
 _CRON_FULL = re.compile(_CRON_FIELD_SRC + r"$")
 
+# Public exposure (operations.exposure): routes publish a tier under the
+# patates.club zone through the locally-managed cloudflared tunnel; the
+# tunnel ingress targets the ReverseProxy Caddy listener on its stack port.
+EXPOSURE_ZONE = ".patates.club"
+_EXPOSURE_TARGET = re.compile(r"^http://caddy:(?P<port>[0-9]{1,5})$")
+_ISO_DATE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+
 
 _DEFAULT_PORTS = {"http": 80, "https": 443}
 
@@ -474,6 +486,151 @@ def semantic_checks(manifest, errors):
                      "a 'current' backup coverage item must record evidence references (the fresh-snapshot read)")
                 )
 
+    # 9. exposure block rules: public hostnames stay under the patates.club
+    # zone and unique within the manifest, targets are the ReverseProxy
+    # Caddy listener (http://caddy:<port>), and a 'current' route carries
+    # evidence references that each record their verification date. The
+    # cross-manifest hostname uniqueness lives in cross_manifest_checks().
+    exposure = (manifest.get("operations") or {}).get("exposure")
+    if isinstance(exposure, dict):
+        seen_hostnames = {}
+        for tier, tier_block in exposure.items():
+            tier_pointer = f"$/operations/exposure/{tier}"
+            if tier not in CANONICAL_ENVIRONMENTS:
+                errors.append(
+                    (tier_pointer,
+                     f"unknown exposure tier {tier!r} (canonical: dev, preprod, prod)")
+                )
+                continue
+            if not isinstance(tier_block, dict):
+                continue  # the schema reports the type error
+            for index, route in enumerate(tier_block.get("routes") or []):
+                route_pointer = f"{tier_pointer}/routes/{index}"
+                if not isinstance(route, dict):
+                    continue  # the schema reports the type error
+                hostname = route.get("hostname") or ""
+                if hostname and not hostname.endswith(EXPOSURE_ZONE):
+                    errors.append(
+                        (f"{route_pointer}/hostname",
+                         f"exposure hostname {hostname!r} must end with {EXPOSURE_ZONE!r} "
+                         "(routes publish under the patates.club zone)")
+                    )
+                if hostname:
+                    if hostname in seen_hostnames:
+                        errors.append(
+                            (f"{route_pointer}/hostname",
+                             f"exposure hostname {hostname!r} is already recorded in this manifest "
+                             f"at {seen_hostnames[hostname]} and must be unique")
+                        )
+                    else:
+                        seen_hostnames[hostname] = route_pointer
+                target = route.get("target") or ""
+                target_match = _EXPOSURE_TARGET.fullmatch(target) if target else None
+                if target and target_match is None:
+                    errors.append(
+                        (f"{route_pointer}/target",
+                         f"exposure target {target!r} must be http://caddy:<port> "
+                         "(the ReverseProxy Caddy listener port)")
+                    )
+                elif target_match is not None:
+                    port = int(target_match.group("port"))
+                    if not 1 <= port <= 65535:
+                        errors.append(
+                            (f"{route_pointer}/target",
+                             f"exposure target port {port} is outside the valid range 1-65535")
+                        )
+                if route.get("status") == "current":
+                    evidence = route.get("evidence") or []
+                    if not evidence:
+                        errors.append(
+                            (route_pointer,
+                             "a 'current' exposure route must record evidence references "
+                             "(the verification of the live route)")
+                        )
+                    for evidence_index, entry in enumerate(evidence):
+                        verified = entry.get("verified") if isinstance(entry, dict) else None
+                        if not verified or _ISO_DATE.fullmatch(str(verified)) is None:
+                            errors.append(
+                                (f"{route_pointer}/evidence/{evidence_index}",
+                                 "evidence on a 'current' exposure route must carry a verification "
+                                 "date ('verified': YYYY-MM-DD)")
+                            )
+
+
+# --------------------------------------------------------------------------
+# Cross-manifest rules (need the repository's other manifests)
+# --------------------------------------------------------------------------
+
+
+def _repo_relative(path):
+    """Path relative to the repository root when possible, else as given."""
+    try:
+        return str(Path(path).resolve().relative_to(REPO_ROOT))
+    except ValueError:
+        return str(path)
+
+
+def _exposure_hostnames(manifest):
+    """Every recorded exposure hostname in one manifest, in record order."""
+    hostnames = []
+    exposure = (manifest.get("operations") or {}).get("exposure")
+    if not isinstance(exposure, dict):
+        return hostnames
+    for tier_block in exposure.values():
+        if not isinstance(tier_block, dict):
+            continue
+        for route in tier_block.get("routes") or []:
+            if isinstance(route, dict) and route.get("hostname"):
+                hostnames.append(route["hostname"])
+    return hostnames
+
+
+def repo_exposure_hostname_owners(exclude_path=None):
+    """Map each exposure hostname recorded under apps/*/app.json to the
+    manifest paths that record it, excluding the manifest under validation.
+    Unreadable manifests are skipped: their own validation pass reports them."""
+    owners = {}
+    apps_dir = REPO_ROOT / "apps"
+    if not apps_dir.is_dir():
+        return owners
+    exclude = Path(exclude_path).resolve() if exclude_path is not None else None
+    for manifest_path in sorted(apps_dir.glob("*/app.json")):
+        manifest_path = manifest_path.resolve()
+        if exclude is not None and manifest_path == exclude:
+            continue
+        try:
+            other = load_manifest(manifest_path)
+        except (ValidationError, OSError):
+            continue
+        for hostname in _exposure_hostnames(other):
+            owners.setdefault(hostname, []).append(_repo_relative(manifest_path))
+    return owners
+
+
+def cross_manifest_checks(manifest, path, errors):
+    """Rules one manifest cannot check alone: a public exposure hostname is
+    unique across ALL app manifests in the repository (a hostname must point
+    at exactly one target)."""
+    if not isinstance((manifest.get("operations") or {}).get("exposure"), dict):
+        return
+    owners = repo_exposure_hostname_owners(exclude_path=path)
+    if not owners:
+        return
+    for tier, tier_block in (manifest["operations"]["exposure"]).items():
+        if not isinstance(tier_block, dict):
+            continue
+        for index, route in enumerate(tier_block.get("routes") or []):
+            if not isinstance(route, dict):
+                continue
+            hostname = route.get("hostname") or ""
+            if hostname and hostname in owners:
+                errors.append(
+                    (f"$/operations/exposure/{tier}/routes/{index}/hostname",
+                     f"exposure hostname {hostname!r} is already recorded in "
+                     f"{owners[hostname][0]} and must be unique across all app manifests "
+                     "in the repository")
+                )
+
 
 # --------------------------------------------------------------------------
 # CLI
@@ -498,6 +655,7 @@ def validate_file(path, schema_root, quiet=False):
         return [("$", "manifest root must be a JSON object")]
     schema_validate(manifest, schema_root, schema_root, "$", errors)
     semantic_checks(manifest, errors)
+    cross_manifest_checks(manifest, path, errors)
     if not quiet:
         if errors:
             print(f"FAIL {path}")
