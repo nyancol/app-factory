@@ -179,15 +179,20 @@ is involved at any point:
    `provisioning_id` are matched by the startup sync, and a file-created
    resource gets one — the existing nine UI-managed resources must stay
    untouched (no adoption, no duplicates, no deletions).
-3. **Manual apply (separate owner approval)** — the deployments PR is merged
-   (PR #10, 2026-12-20T00:47:49Z); what remains is that the owner's approved
-   operator runs the Arcane gitops sync for the zerobyte stack (the `Backup`
-   sync, if the automatic file sync has not already landed the merged files)
-   followed by a project redeploy/recreate, so the container restarts with
-   the new compose and provisioning file. The provisioning file is applied
-   once at container startup; production application of the santa entries is
-   itself an explicit owner approval through this manual flow — an automatic
-   apply-on-merge pipeline was explicitly dropped and is not proposed.
+3. **Manual apply (separate owner approval) — done (2026-12-20):** the
+   deployments PR is merged (PR #10, 2026-12-20T00:47:49Z) and the
+   owner-approved apply has run: the approved operator ran the Arcane gitops
+   sync for the zerobyte stack followed by the project redeploy/recreate,
+   and the zerobyte container was recreated (8b99dac966eb…, 10:55:10Z) with
+   the new compose and provisioning file — `/santa-data` mounted read-only,
+   `WEBHOOK_ALLOWED_ORIGINS=http://santa:3000` and `WEBHOOK_TIMEOUT=60` in
+   the running container, the santa repository (`secret-santa-in-pi`) and
+   volume live, Pi `santa/config=200` and `places/config=200`, and the nine
+   pre-existing UI-managed resources untouched. The provisioning file was
+   applied once at container startup; production application of the santa
+   entries was the explicit owner approval through this manual flow — an
+   automatic apply-on-merge pipeline was explicitly dropped and is not
+   proposed.
    **Merge precondition — resolved, then exercised (2026-12-20):** the
    earlier read (00:40Z, Arcane v3.3.1, sync id
    `22dede6a-b271-4f27-a422-fc5664c7f876`) had shown the Backup sync as
@@ -247,6 +252,13 @@ from step 3 to take effect. The owner creates the santa backup job in the
 not a fallback: the job's cron, include and exclude paths, retention, the
 pre/post webhooks and the notification routing are owner-managed settings
 under an explicit owner decision (schedule/retention candidates in step 5).
+**Done for santa (2026-12-20):** the owner created job `8WfAP7pV`
+(`secret-santa-backup-to-pi`) in the browser UI — enabled, cron
+`40 03 * * *` Europe/Paris, keepLast 10, include `/app-backup.db` and
+`/ads`, live `app.db`/`-wal`/`-shm` and the playlist excluded,
+maxRetries 2/retryDelay 15, pre-webhook
+`http://santa:3000/api/v1/backup/snapshot` with bearer auth — and the
+API-key flow was never needed.
 
 Only if the owner asks the approved operator to automate these unsupported
 settings through zerobyte's API does the credential flow engage:
@@ -410,48 +422,41 @@ The full record with evidence is
 state on 2026-12-20:
 
 - **Must preserve:** an application-consistent snapshot of the prod database
-  (volume `secret-santa_secret-santa-data`, WAL mode — to be produced as
-  `/data/app-backup.db` by a santa-owned snapshot step that is now merged
-  and running (secret-santa PR #66, merged 2026-12-20T10:44:21Z, enabled
-  with staged tokens) and produced a first 450560-byte test snapshot — but
-  no zerobyte job runs it yet), the
-  app-written `/data/ads` media, and santa's OpenBao KV sub-secrets
-  (platform coverage — see the gaps). The playlist host directory is the one
-  **decided exclusion**: on 2026-12-20 the owner accepted no playlist backup
-  (an accepted exposure, not coverage — no playlist mount or include set in
-  any rollout PR). The live `app.db` and its WAL/SHM sidecars are not backup
-  inputs under the snapshot method (`-shm` is rebuildable in any case).
+  (volume `secret-santa_secret-santa-data`, WAL mode — produced as
+  `/data/app-backup.db` by the santa-owned snapshot step, now merged and
+  running (secret-santa PR #66, merged 2026-12-20T10:44:21Z, enabled with
+  staged tokens)), the app-written `/data/ads` media, and santa's OpenBao KV
+  sub-secrets (platform coverage — see the gaps). The playlist host directory
+  is the one **decided exclusion**: on 2026-12-20 the owner accepted no
+  playlist backup (an accepted exposure, not coverage — no playlist mount or
+  include set in any rollout PR, and the live job excludes it). The live
+  `app.db` and its WAL/SHM sidecars are not backup inputs under the snapshot
+  method (`-shm` is rebuildable in any case).
 - **Disposable:** the preprod preview volume and the dev checkout database.
-- **Coverage:** gap — no santa repository, volume, schedule or task exists in
-  zerobyte (fresh read-only inventories 2026-12-20, re-read again at
-  00:21Z the same day; after the desired state merged — post-merge re-read
-  00:49Z — the zerobyte container was still the same one, running, with
-  unchanged mounts and no santa path, and the 00:52:34Z automatic file
-  sync brought the merged files into the project directory without any
-  redeploy; re-read once more at 10:10Z — still no redeploy, container and
-  mounts unchanged, the Backup file sync now on the post-docs-merge main)
-  and the volume is not mounted into
-  zerobyte. The merges themselves created no backup, job, schedule, secret
-  or restore evidence. A
-  conflicting operator report claiming nightly santa snapshots into
-  `secret-santa-in-pi` was checked against this live evidence and does not
-  hold: those names exist only in documentation and proposals, not in the
-  scheduler.
+- **Coverage:** the rollout is applied and live — the owner-approved Backup
+  apply recreated the zerobyte container (8b99dac966eb…, 10:55:10Z) with
+  `/santa-data` read-only and the `WEBHOOK_*` env, the santa repository
+  (`secret-santa-in-pi`) and volume went live (Pi config endpoints 200, nine
+  pre-existing resources untouched), job `8WfAP7pV` is enabled, and the
+  manual task `01a2931b…` produced the first real snapshot `7cf9bdde`
+  holding only `app-backup.db` and four ads files — no live DB/WAL/SHM or
+  playlist. The coverage status nevertheless stays **gap** until the fresh
+  evidence is reviewed.
 - **Consistency method:** selected by the owner on 2026-12-20 — the
   app-consistent snapshot file (better-sqlite3 `db.backup()`/`VACUUM INTO` to
   an atomically renamed snapshot file, integrity check as the gate, wired via
-  zerobyte's fail-closed pre-backup webhook). secret-santa PR #66 landed
-  (merged 2026-12-20T10:44:21Z as `56e0d82e…`) and the endpoint runs in the
-  auto-redeployed container; with tokens staged (version 1, expiry
-  2027-01-19T10:48:25Z) it is enabled and its internal tests passed, but the
-  method stays planned until a real snapshot and rehearsal verify it; until
-  then the only consistent option is an owner-approved cold-copy window.
-- **Schedule / retention:** selected by the owner on 2026-12-20 — candidate A
-  (nightly 03:40 Europe/Paris, keepLast 10); recorded as a decision, not a
-  live fact, until the owner creates the zerobyte job and the values are read
-  live with evidence. Candidates B (long tail) and C (peak-season 6-hour
-  add-on) were not taken; the freshness threshold stays 26 h under this
-  cadence.
+  zerobyte's fail-closed pre-backup webhook). It is proven in practice:
+  secret-santa PR #66 merged (2026-12-20T10:44:21Z as `56e0d82e…`), the
+  endpoint runs enabled with staged tokens, its internal tests passed, and
+  the manual zerobyte task captured the first real snapshot (`7cf9bdde`).
+  The status stays **planned** until the fresh evidence is reviewed.
+- **Schedule / retention:** candidate A (nightly 03:40 Europe/Paris,
+  keepLast 10) is live on job `8WfAP7pV` — cron `40 03 * * *`
+  Europe/Paris, maxRetries 2/retryDelay 15, next run
+  2026-12-21T03:40:00+01:00 — read live with evidence; the statuses stay
+  **planned** until the fresh evidence is reviewed. Candidates B (long tail)
+  and C (peak-season 6-hour add-on) were not taken; the freshness threshold
+  stays 26 h under this cadence.
 - **Monitoring:** planned and concretely specified — per-schedule
   failure/warning notifications (blocked by the broken Discord destination)
   plus a daily ofelia freshness probe with a standing read-only credential
@@ -459,8 +464,13 @@ state on 2026-12-20:
   option; a dedicated expiring/rotated zerobyte API key only for API-based
   probing — owner choice) and a cadence-aware threshold (26 h nightly,
   roughly 7 h at the optional 6-hour cadence).
-- **Restore:** planned, never rehearsed (no snapshot exists to rehearse
-  against); runbook documented in the app repository.
+- **Restore:** the scratch restore rehearsal passed (2026-12-20) —
+  `integrity_check` ok before boot, health HTTP 200 with db ok, 14 users and
+  1 event counted only, scratch container/volume/temp dirs removed, prod
+  container `e804417d` and DB size/mtime unchanged — and `rehearsed` is now
+  true with recorded evidence; the restore status stays **planned** (no real
+  restore has run; restores run only on explicit owner order) until the
+  fresh evidence is reviewed; runbook documented in the app repository.
 - **Stale documentation:** the app's ops-data skill describes a nightly prod
   snapshot and a live-file restore that neither exist nor match the
   consistency method — flagged, not believed.
@@ -471,16 +481,15 @@ State after the 2026-12-20 owner decisions and the same-day merges — what is
 decided, what has merged as desired state, and what stays open:
 
 **Decided on 2026-12-20** (recorded as decisions in the manifest, not live
-facts): the **consistency method** — the app-consistent snapshot file, which
-stays planned until a real snapshot and rehearsal verify it (the secret-santa
-PR landed on 2026-12-20 and the enabled endpoint produced a first test
-snapshot with its staged tokens — not zerobyte coverage); the **cadence and
-retention** — candidate A (nightly
-`40 03 * * *` Europe/Paris, keepLast 10), selected/planned, with retries
-documented as platform practice rather than a santa live fact; and the
-**playlist exposure** — no playlist backup, explicitly accepted (no playlist
-mount, no include set, no rollout PR scope; the operator re-sources the files
-if they are ever lost).
+facts): the **consistency method** — the app-consistent snapshot file, now
+proven in practice (the secret-santa PR landed, the enabled endpoint
+produced test and real snapshots with its staged tokens, and the scratch
+restore rehearsal passed); the **cadence and retention** — candidate A
+(nightly `40 03 * * *` Europe/Paris, keepLast 10), now live on job
+`8WfAP7pV` with retries `maxRetries 2`/`retryDelay 15` read from the job;
+and the **playlist exposure** — no playlist backup, explicitly accepted (no
+playlist mount, no include set, no rollout PR scope; the operator re-sources
+the files if they are ever lost).
 
 **Prepared on 2026-12-20 (PR proposals — drafting approved, production
 resources and any apply stay separately owner-approved; per-item merge
@@ -530,14 +539,15 @@ status noted):**
 
 **Still open (each needs its own explicit owner approval/order):**
 
-3. **Production apply of the desired state:** the desired state is already
-   merged on the deployments main; what is still open is the owner-approved
-   widened provisioning scope plus the apply itself — the approved operator
-   runs the Arcane gitops sync for the zerobyte stack (`Backup`, if the
-   automatic file sync has not already landed the merged files) plus a
-   project redeploy/recreate, and verifies runtime, health and the exact
-   resource delta (santa repository `secret-santa-in-pi` and volume healthy,
-   nine pre-existing resources untouched). No zerobyte API key is involved.
+3. **Production apply of the desired state — done (2026-12-20):** the
+   desired state was merged on the deployments main and the owner-approved
+   widened provisioning scope plus the apply itself have run: the approved
+   operator ran the Arcane gitops sync for the zerobyte stack plus a project
+   redeploy/recreate, the zerobyte container was recreated
+   (8b99dac966eb…, 10:55:10Z), and the resource delta verified — santa
+   repository `secret-santa-in-pi` and volume live and healthy, Pi
+   `santa/config=200` and `places/config=200`, nine pre-existing resources
+   untouched. No zerobyte API key was involved.
    **Precondition resolved; the merge caused no redeploy and no
    provisioning apply (2026-12-20):** the
    Backup sync's redeployPolicy was changed from running to never (owner
@@ -576,8 +586,10 @@ status noted):**
    staged token 200 (status ok, integrity ok), a first 450560-byte snapshot
    in 25 ms with `integrity_check` ok and no temp files left — while the
    public path still answers 404 with zero bytes (the Caddy block holds).
-   The zerobyte side is untouched: no zerobyte apply, backup job, schedule,
-   restore rehearsal or monitoring has been approved or performed.
+   The zerobyte side went live with the 10:55:10Z apply: the recreated
+   container mounts `/santa-data` read-only and carries the `WEBHOOK_*` env,
+   the job's pre-webhook is configured with bearer auth, and the manual task
+   exercised the full chain end to end; monitoring stays explicitly open.
    **Public-path block — merged and live (2026-12-20):** the owner chose
    to block the public Caddy path before the endpoint can go live —
    deployments PR #12 merged at 10:20:52Z as
@@ -598,23 +610,29 @@ status noted):**
    remains `never`, and the running zerobyte still has no santa mount and
    no `WEBHOOK_*` env. The public Caddy fallback (PR #66's alternative of
    calling the webhook through the public site) is not approved.
-5. **Owner-managed job settings (browser UI, valid manual option):** create
-   the santa backup job with the selected cron, include/exclude paths,
-   keepLast-10 retention, pre/post webhooks and notification routing; only
-   if the owner asks the operator to automate these unsupported settings
-   does the short-lived `secret/tooling/zerobyte-admin` key flow engage,
-   with read-back verification and full cleanup.
-6. **Monitoring:** repair or replace the broken Discord notification
-   destination, route the santa schedule's failure/warning events to it, and
-   place the daily ofelia freshness probe with a standing read-only
-   credential (read-only restic access with the password held in OpenBao as
-   the no-API option; a dedicated expiring/rotated zerobyte API key only for
-   API-based probing) and the 26-hour threshold; for cold-copy hooks, treat
-   a failed post-backup start hook as an alert the on-call closes only after
-   the container is verified running again.
-7. **OpenBao platform backup coverage** (platform-level: no OpenBao volume in
-   the backup inventory today).
-8. **Re-verify read-only:** fresh snapshot present with the full include set
-   → flip coverage/schedule/retention to `current` in the manifest (with the
-   evidence references the validator now requires); a completed rehearsal
-   with recorded evidence → `restore` follows. Nothing flips before that.
+5. **Owner-managed job settings (browser UI, valid manual option) — done
+   (2026-12-20):** the owner created job `8WfAP7pV`
+   (`secret-santa-backup-to-pi`) in the browser UI — enabled, cron
+   `40 03 * * *` Europe/Paris, keepLast 10, include `/app-backup.db` and
+   `/ads`, live `app.db`/`-wal`/`-shm` and the playlist excluded,
+   maxRetries 2/retryDelay 15, pre-webhook
+   `http://santa:3000/api/v1/backup/snapshot` with bearer auth — and the
+   manual task `01a2931b-0f86-7162-bc6f-a1554e151cc1` succeeded (snapshot
+   `7cf9bdde`: only `app-backup.db` and four ads files, no live
+   DB/WAL/SHM/playlist); next backup 2026-12-21T03:40:00+01:00. The
+   API-key flow was never needed.
+6. **Monitoring — explicitly open:** repair or replace the broken Discord
+   notification destination, route the santa schedule's failure/warning
+   events to it, and place the daily ofelia freshness probe with a standing
+   read-only credential (read-only restic access with the password held in
+   OpenBao as the no-API option; a dedicated expiring/rotated zerobyte API
+   key only for API-based probing) and the 26-hour threshold; for cold-copy
+   hooks, treat a failed post-backup start hook as an alert the on-call
+   closes only after the container is verified running again. No monitoring
+   step has been approved or performed.
+7. **OpenBao platform backup coverage — explicitly open** (platform-level:
+   no OpenBao volume in the backup inventory today).
+8. **Re-verify read-only:** the fresh evidence now exists (snapshot
+   `7cf9bdde` with the full include set, the live job read, the passed
+   rehearsal) and is recorded — the coordinator reviews it before any
+   status flips to `current` in the manifest. Nothing flips before that.

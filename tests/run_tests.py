@@ -388,17 +388,23 @@ class ValidatorTests(unittest.TestCase):
             )
 
     def test_santa_backup_invariants_and_dated_gap(self):
-        """Santa's backup block carries the concrete designed procedure while
-        claiming nothing live. This pins the 2026-12-20 verified reality
-        (no santa backup exists in zerobyte — re-verified read-only three
-        times that day); a future evidence-backed rollout updates this
-        assertion together with fresh evidence, and the validator's evidence
-        rules below keep any future 'current' claim checkable, so the gap
-        never has to be unfrozen by weakening the checks."""
+        """Santa's backup block carries the concrete designed procedure with
+        the rollout applied and recorded. This pins the 2026-12-20 verified
+        reality: the owner-approved Backup apply recreated the zerobyte
+        container (10:55:10Z) with the santa mount and WEBHOOK_* env, job
+        8WfAP7pV is enabled with the designed schedule, a manual task
+        produced the first real snapshot (7cf9bdde) and the scratch restore
+        rehearsal passed — while every backup status stays gap/planned until
+        the fresh evidence is reviewed, and monitoring and OpenBao platform
+        coverage stay explicitly open. The validator's evidence rules keep
+        any future 'current' claim checkable, so the statuses are never
+        unfrozen by weakening the checks."""
         santa = json.loads(REAL_MANIFEST.read_text())
         backup = santa["operations"]["backup"]
         self.assertEqual(backup["status"], "gap")
         self.assertTrue(backup.get("note"))
+        self.assertIn("8b99dac966eb", backup["note"])
+        self.assertIn("gap/planned until the fresh evidence is reviewed", backup["note"])
         # every must-preserve store is recorded, with the app-consistent
         # snapshot set (not a live WAL file copy) and disposable flags
         coverage = {item["name"]: item for item in backup["coverage"]}
@@ -413,13 +419,15 @@ class ValidatorTests(unittest.TestCase):
         for item in backup["coverage"]:
             if item["status"] == "gap":
                 self.assertTrue(item.get("note"), f"gap coverage {item['name']!r} needs a note")
-        # schedule, retention and restore are candidates pending explicit
-        # owner decisions, never presumed standards
+        # schedule, retention and restore are recorded with live-read facts
+        # while their statuses stay planned pending the evidence review
         self.assertEqual(backup["schedule"]["status"], "planned")
         self.assertEqual(backup["retention"]["status"], "planned")
         self.assertEqual(backup["restore"]["status"], "planned")
-        self.assertFalse(backup["restore"]["rehearsed"])
+        self.assertTrue(backup["restore"]["rehearsed"])
         self.assertTrue(backup["restore"].get("runbook"))
+        self.assertTrue(backup["restore"].get("evidence"))
+        self.assertIn("scratch rehearsal passed", backup["restore"]["note"])
         # the owner decisions of 2026-12-20, recorded as decisions rather
         # than live facts: candidate A selected for schedule/retention, the
         # app-consistent snapshot selected for consistency, and the playlist
@@ -430,11 +438,12 @@ class ValidatorTests(unittest.TestCase):
         self.assertIn("selected by the owner on 2026-12-20", schedule["note"])
         self.assertIn("selected", backup["retention"]["policy"])
         self.assertIn("selected by the owner on 2026-12-20", backup["retention"]["note"])
-        self.assertIn("documented platform practice", backup["retention"]["retries"])
-        self.assertIn("not a santa live fact", backup["retention"]["retries"])
+        self.assertIn("maxRetries 2", backup["retention"]["retries"])
+        self.assertIn("live santa job 8WfAP7pV", backup["retention"]["retries"])
         consistency = {i["name"]: i for i in backup["detail"]}["consistency method"]
         self.assertIn("selected by the owner on 2026-12-20", consistency["note"])
-        self.assertIn("stays planned until", consistency["note"])
+        self.assertIn("proven in practice", consistency["note"])
+        self.assertIn("7cf9bdde", consistency["note"])
         # the santa-specific webhook contract is recorded with its fixed
         # endpoint, OpenBao path and fail-closed behavior — not the generic
         # hook-secret pattern
@@ -444,9 +453,10 @@ class ValidatorTests(unittest.TestCase):
         self.assertIn("fail-closed when unset", webhook["note"])
         self.assertNotIn("X-Zerobyte-Hook-Secret", webhook["note"])
         precondition = {i["name"]: i for i in backup["detail"]}["apply precondition (Backup auto-sync)"]
-        self.assertIn("RESOLVED", precondition["note"])
-        self.assertIn("redeployPolicy from running to never at 2026-12-20T00:42Z", precondition["note"])
-        self.assertIn("applies only after a separate explicit owner manual redeploy", precondition["note"])
+        self.assertIn("was resolved", precondition["note"])
+        self.assertIn("redeployPolicy set to never at 00:42Z", precondition["note"])
+        self.assertIn("the owner-approved manual apply then ran 2026-12-20", precondition["note"])
+        self.assertIn("Pi santa/config=200 and places/config=200", precondition["note"])
         self.assertIn("22dede6a-b271-4f27-a422-fc5664c7f876", precondition["note"])
         playlist_item = coverage["prod playlist (host directory)"]
         self.assertIn("owner decision 2026-12-20: NO playlist backup", playlist_item["note"])
