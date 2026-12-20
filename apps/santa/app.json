@@ -643,7 +643,7 @@
         {
           "name": "apply precondition (Backup auto-sync)",
           "status": "planned",
-          "note": "the merge-is-inert risk is RESOLVED and the merge itself was confirmed inert: the coordinator changed only the Backup sync's redeployPolicy from running to never at 2026-12-20T00:42Z (owner decision, sync id 22dede6a-b271-4f27-a422-fc5664c7f876); the deployments and procedure PRs then merged at 2026-12-20T00:47:49Z and the post-merge read at 00:49Z verified the policy held — autoSync true, syncInterval 5 minutes, redeployAfterSync false, pullImageAfterSync false, redeployPolicy never, project running, no sync or redeploy triggered by the merge — while lastSyncCommit was still the pre-merge 462863c1b4be94c22665c18f5c95a1e71ecf1279 (last successful sync 00:47:34Z): the automatic file sync of the merged files was still pending, and even once it lands the zerobyte provisioning applies only after a separate explicit owner manual redeploy while the policy remains never; the earlier 00:40Z read had shown redeployPolicy running, which would have let a merge apply the santa entries (including restic init) on its own"
+          "note": "the merge-is-inert risk is RESOLVED and the merge itself was confirmed inert: the coordinator changed only the Backup sync's redeployPolicy from running to never at 2026-12-20T00:42Z (owner decision, sync id 22dede6a-b271-4f27-a422-fc5664c7f876); the deployments and procedure PRs merged at 2026-12-20T00:47:49Z and post-merge reads verified the behavior — 00:49Z: policy held (autoSync true, syncInterval 5, redeployAfterSync false, pullImageAfterSync false, project running), lastSyncCommit still the pre-merge 462863c1b4be94c22665c18f5c95a1e71ecf1279; 00:52:34Z: the automatic file sync completed (lastSyncCommit advanced to the merged 3246959f0fd6b447988ae209736902f074791946, status success) with no redeploy, container unchanged — the merged files now sit in the live project directory while the zerobyte provisioning applies only after a separate explicit owner manual redeploy; the earlier 00:40Z read had shown redeployPolicy running, which would have let a merge apply the santa entries, restic init included"
         },
         {
           "name": "freshness reporting and alerting",
@@ -734,7 +734,7 @@
         "kind": "api",
         "label": "Arcane GitOps syncs and project runtime",
         "location": "arcane.patates.club",
-        "detail": "read-only, v3.3.1; no sync, redeploy or mutation. 00:40Z read: Backup sync 22dede6a-b271-4f27-a422-fc5664c7f876 redeployPolicy running, lastSyncCommit 462863c1b4be94c22665c18f5c95a1e71ecf1279. 00:42Z: redeployPolicy changed to never, core settings unchanged, project running. Post-merge 00:49Z: redeployPolicy still never, project running, no sync or redeploy triggered by the merge, lastSyncCommit still the pre-merge 462863c… — the automatic file sync of the merged main was still pending"
+        "detail": "read-only, v3.3.1; no mutation. 00:40Z read: Backup sync 22dede6a-b271-4f27-a422-fc5664c7f876 redeployPolicy running, lastSyncCommit 462863c1b4be94c22665c18f5c95a1e71ecf1279. 00:42Z: redeployPolicy changed to never, project running. Post-merge 00:49Z: policy still never, lastSyncCommit still the pre-merge 462863c… (file sync pending). 00:52:34Z: the automatic file sync completed — lastSyncCommit now the merged 3246959f0fd6b447988ae209736902f074791946, status success, no redeploy, project running"
       },
       {
         "kind": "api",
@@ -764,7 +764,7 @@
         "kind": "live_config",
         "label": "zerobyte and santa container mounts",
         "location": "docker inspect (read-only) on the homelab host",
-        "detail": "zerobyte mounts only the Caddy/Immich/LGTM/Places/Pocket-ID/VaultWarden data paths plus the provisioning file; the prod santa service mounts secret-santa_secret-santa-data rw at /data and the host playlist directory read-only at /data/playlist; the volume content holds app.db (+-wal/-shm) and /data/ads (read 2026-12-20). Post-merge 00:49Z: same container (created 2026-12-19T18:51:26Z) still running, no merge-time recreate; mounts still list no santa path; mounted provisioning file has no santa entries"
+        "detail": "zerobyte mounts only the Caddy/Immich/LGTM/Places/Pocket-ID/VaultWarden data paths plus the provisioning file; the prod santa service mounts secret-santa_secret-santa-data rw at /data and the host playlist directory read-only at /data/playlist. Post-merge: same container (created 2026-12-19T18:51:26Z), no recreate; mounts still list no santa path; the mounted provisioning file gained the santa entries with the 00:52:34Z file sync — no reload, running provisioning stays LGTM-only"
       },
       {
         "kind": "endpoint",

@@ -180,11 +180,14 @@ is involved at any point:
    container untouched — the same container created 2026-12-19T18:51:26Z
    still running (no merge-time recreate). The Backup sync's
    lastSyncCommit was still the pre-merge `462863c1b4be94c22665c18f5c95a1e71ecf1279`
-   at that read, so the automatic file sync of the merged files was still
-   pending; even once it lands, the zerobyte provisioning applies only
-   after a separate explicit owner manual redeploy while the policy remains
-   `never`, and the precondition stays resolved exactly as long as the
-   policy stays `never`.
+   at that read; the automatic file sync then completed at 00:52:34Z
+   (lastSyncCommit advanced to the merged
+   `3246959f0fd6b447988ae209736902f074791946`, status success) with no
+   redeploy — the container stayed the same one, so the merged files now
+   sit in the live project directory while the zerobyte provisioning
+   remains unapplied until a separate explicit owner manual redeploy, and
+   the precondition stays resolved exactly as long as the policy stays
+   `never`.
    Arcane API facts are taken from
    the live OpenAPI spec of the running instance (v3.3.1, `/api/agents/0/...`
    paths — the deployments repo's canonical arcane skill still documents
@@ -382,7 +385,9 @@ state on 2026-12-20:
   zerobyte (fresh read-only inventories 2026-12-20, re-read again at
   00:21Z the same day; after the desired state merged — post-merge re-read
   00:49Z — the zerobyte container was still the same one, running, with
-  unchanged mounts and no santa path) and the volume is not mounted into
+  unchanged mounts and no santa path, and the 00:52:34Z automatic file
+  sync brought the merged files into the project directory without any
+  redeploy) and the volume is not mounted into
   zerobyte. The merges themselves created no backup, job, schedule, secret
   or restore evidence. A
   conflicting operator report claiming nightly santa snapshots into
@@ -475,7 +480,10 @@ status noted):**
    2026-12-19T18:51:26Z, still running — no merge-time recreate) and the
    Backup sync's lastSyncCommit still the pre-merge
    `462863c1b4be94c22665c18f5c95a1e71ecf1279` (automatic file sync
-   pending) — a merge may sync files automatically, but the provisioning
+   pending); the file sync then completed at 00:52:34Z (lastSyncCommit
+   advanced to the merged `3246959f0fd6b447988ae209736902f074791946`,
+   status success, still no redeploy, container unchanged) — a merge may
+   sync files automatically, but the provisioning
    applies only on this explicit owner manual redeploy while the policy
    stays `never`.
 4. **Webhook configuration (fixed integration contract):** the zerobyte
