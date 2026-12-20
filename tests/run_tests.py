@@ -87,6 +87,15 @@ EXPECTED_FAILURES = {
         "role 'brick-prod' does not follow the <app>-<env> naming convention (places-prod)",
         "policy 'brick-prod-policy' does not follow the <app>-<env> naming convention (places-prod)",
     ],
+    "backup-schedule-missing-status.json": [
+        "missing required property 'status'",
+    ],
+    "backup-cron-bad.json": [
+        "not a five-field cron expression",
+    ],
+    "backup-coverage-gap-without-note.json": [
+        "status 'gap' requires a 'note'",
+    ],
 }
 
 
@@ -352,6 +361,67 @@ class ValidatorTests(unittest.TestCase):
                     deployment["callback_url"], deployment["origin"]
                 ),
                 f"places {env_key} callback must be on its own origin",
+            )
+
+    def test_santa_backup_records_the_procedure_without_claiming_coverage(self):
+        """Santa's backup block must carry the concrete designed procedure
+        (coverage, schedule, retention, restore) while claiming nothing live:
+        PR #1 verified no santa backup exists, so no coverage/schedule/
+        retention/restore node may say current and rehearsed must stay false
+        until a fresh snapshot and a real rehearsal prove otherwise."""
+        santa = json.loads(REAL_MANIFEST.read_text())
+        backup = santa["operations"]["backup"]
+        self.assertEqual(backup["status"], "gap")
+        self.assertTrue(backup.get("note"))
+        for pointer, node in validator.iter_nodes(backup):
+            if node.get("status") == "current":
+                self.fail(f"backup block must claim no live coverage, but {pointer} is current")
+        # every must-preserve store is recorded with its crash-consistent
+        # include set, and every gap explains itself
+        coverage = {item["name"]: item for item in backup["coverage"]}
+        db_item = coverage["prod SQLite database"]
+        self.assertEqual(db_item["include"], ["/app.db", "/app.db-shm", "/app.db-wal"])
+        self.assertFalse(db_item["disposable"])
+        self.assertEqual(coverage["prod ad media"]["include"], ["/ads"])
+        self.assertFalse(coverage["prod playlist (host directory)"]["disposable"])
+        self.assertTrue(coverage["preprod volume"]["disposable"])
+        self.assertTrue(coverage["dev database"]["disposable"])
+        for item in backup["coverage"]:
+            if item["status"] == "gap":
+                self.assertTrue(item.get("note"), f"gap coverage {item['name']!r} needs a note")
+        # schedule, retention and restore are proposed, never live
+        self.assertEqual(backup["schedule"]["status"], "planned")
+        self.assertEqual(backup["retention"]["status"], "planned")
+        self.assertEqual(backup["restore"]["status"], "planned")
+        self.assertFalse(backup["restore"]["rehearsed"])
+        self.assertTrue(backup["restore"].get("runbook"))
+        # the block still validates (the same validator accepted the manifest)
+        errors = []
+        validator.semantic_checks(santa, errors)
+        self.assertEqual(errors, [])
+
+    def test_backup_cron_values_are_five_field_expressions(self):
+        """Recorded cron values must be five-field cron expressions (shape
+        only), and the real manifests' proposed santa schedule passes."""
+        cron = json.loads(REAL_MANIFEST.read_text())["operations"]["backup"]["schedule"]["cron"]
+        self.assertEqual(len(cron.split()), 5)
+        for good in ("40 03 * * *", "0 2 * * 0", "*/15 * * * *", "15 03 1,15 * *", "30 4 * * 1-5"):
+            self.assertEqual(len(good.split()), 5)
+            for field in good.split():
+                self.assertTrue(
+                    validator._CRON_FULL.fullmatch(field),
+                    f"{field!r} should match the cron field pattern",
+                )
+        for bad in ("nightly at 03:40", "15 03 * *", "0 0 0 0 0 0", "40 03 * * * extra"):
+            manifest = json.loads(
+                (FIXTURES_INVALID / "backup-cron-bad.json").read_text()
+            )
+            manifest["operations"]["backup"]["schedule"]["cron"] = bad
+            errors = []
+            validator.semantic_checks(manifest, errors)
+            self.assertTrue(
+                any("not a five-field cron expression" in message for _, message in errors),
+                f"{bad!r} should be rejected",
             )
 
     def test_places_dev_records_boot_gap(self):

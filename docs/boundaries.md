@@ -137,6 +137,10 @@ generalize them beyond this platform without re-verification:
   immich, pocket-id, places and LGTM. Coverage is per app and per volume:
   a backup a runbook mentions but zerobyte does not have does not exist.
   App manifests record backup as a gap until a fresh snapshot proves it.
+  The reusable per-app procedure (inventory, include sets, scheduling,
+  retention, restore verification, status rules) lives in app-factory:
+  [`docs/backup-procedure.md`](backup-procedure.md) — Santa's manifest
+  instantiates it first.
 
 ## Known platform drift observed during verification
 

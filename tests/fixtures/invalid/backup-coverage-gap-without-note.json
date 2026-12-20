@@ -1,0 +1,48 @@
+{
+  "$schema": "../../../schemas/app-manifest.schema.json",
+  "manifest_version": 1,
+  "application": {
+    "slug": "example",
+    "name": "Example App",
+    "repository": "nyancol/example-app",
+    "owners": [{ "kind": "github", "id": "nyancol" }]
+  },
+  "environments": {
+    "prod": {
+      "status": "planned",
+      "secrets": {
+        "openbao": {
+          "kv_mount": "secret",
+          "kv_prefix": "example/prod",
+          "sources": [
+            { "name": "app", "fields": ["app_origin", "session_secret"], "status": "planned" }
+          ]
+        }
+      }
+    }
+  },
+  "operations": {
+    "backup": {
+      "status": "gap",
+      "note": "coverage designed but not implemented",
+      "coverage": [
+        {
+          "name": "prod database",
+          "status": "gap",
+          "store": "docker volume example-data"
+        }
+      ]
+    }
+  },
+  "verification": {
+    "date": "2026-12-20",
+    "sources": [
+      {
+        "kind": "doc",
+        "label": "onboarding plan",
+        "location": "docs/manifest.md",
+        "detail": "fixture: a gap coverage item without a note is rejected"
+      }
+    ]
+  }
+}

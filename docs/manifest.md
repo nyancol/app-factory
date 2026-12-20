@@ -33,7 +33,11 @@ to `app.yaml` without semantic changes.
 Three manifests currently exercise the format:
 
 - [`apps/santa/app.json`](../apps/santa/app.json) — Secret Santa, the first
-  application onboarded (the reference for the format itself).
+  application onboarded (the reference for the format itself). Its
+  `operations.backup` is the first instantiation of the structured backup
+  procedure ([`docs/backup-procedure.md`](backup-procedure.md)): designed
+  coverage, schedule, retention and restore recorded honestly as
+  gap/planned — no live coverage is claimed.
 - [`apps/brick/app.json`](../apps/brick/app.json) — Brick Master Tracker, the
   second application. It has a different slug, repository, deployment
   channel facts, identity names, KV prefixes, Pocket-ID consumers and origins,
@@ -173,7 +177,13 @@ not a statement about today.
     `service_name`, `resource_attributes`, version source.
 - `operations` — `build`, `release`, `backup`, `rotation`, `drift`,
   `audit`, `offboarding`; each with `status`, optional `evidence`
-  references and `detail[]` items that carry their own status.
+  references and `detail[]` items that carry their own status. The `backup`
+  operation additionally supports structured, optional `coverage[]` (one item
+  per data store, with its include set and disposable flag), `schedule` (cron
+  + timezone), `retention` and `restore` (runbook reference, abstract
+  sequence, rehearsed flag) sub-blocks; the other operations and both backup
+  shapes validate side by side. The reusable procedure behind the structured
+  blocks is [`docs/backup-procedure.md`](backup-procedure.md).
 - `verification` — `date` and `sources[]` (kind `repo`/`api`/`endpoint`/
   `live_config`/`doc`, label, location, ref, detail).
 
@@ -187,7 +197,10 @@ Cross-field consistency rules enforced beyond the schema:
   port must match exactly (compared by URL parsing, not string prefix, so
   lookalike hosts fail) and the callback path must live inside the origin's
   path.
-- `gap` entries must have a `note`.
+- `gap` entries must have a `note` (the rule reaches into the backup
+  sub-blocks: a `gap` coverage item must explain itself too).
+- a recorded backup `schedule.cron` must be a five-field cron expression, and
+  a `current` backup schedule must carry its verified cron.
 
 ## Validation
 

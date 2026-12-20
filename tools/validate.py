@@ -18,6 +18,8 @@ schemas/app-manifest.schema.json plus app-factory semantic rules:
   6. Cross-field consistency: KV prefix vs application slug/environment,
      OIDC callback vs origin, Pocket-ID client KV source vs the per-consumer
      path convention, AppRole/policy naming.
+   7. Backup schedule facts: a recorded cron must be a five-field cron
+      expression, and a 'current' backup schedule must carry its verified cron.
 
 Environment model: dev / preprod / prod only. preprod is the single test
 tier; the existing name is canonical and must not be renamed to "test"
@@ -257,6 +259,14 @@ OWNER_PATTERNS = {
     "email": re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$"),
 }
 
+# One cron field: '*', '*/n', a number, 'a-b', 'a-b/n' or comma lists of those.
+# Shape only (not value ranges) — the live scheduler rejects out-of-range values.
+_CRON_FIELD_SRC = (
+    r"(?:\*(?:/\d+)?|\d+(?:-\d+)?(?:/\d+)?)"
+    r"(?:,(?:\*(?:/\d+)?|\d+(?:-\d+)?(?:/\d+)?))*"
+)
+_CRON_FULL = re.compile(_CRON_FIELD_SRC + r"$")
+
 
 _DEFAULT_PORTS = {"http": 80, "https": 443}
 
@@ -394,6 +404,25 @@ def semantic_checks(manifest, errors):
                  f"callback {callback!r} is not on the tier origin {origin!r} "
                  "(scheme, host, port and path must match)")
             )
+
+    # 8. backup schedule: a recorded cron must be a five-field cron expression,
+    # and a schedule claimed current must actually carry one (a verified
+    # schedule without its cron would be unverifiable against the live system).
+    backup = (manifest.get("operations") or {}).get("backup") or {}
+    schedule = backup.get("schedule") or {}
+    cron = schedule.get("cron")
+    if cron is not None:
+        fields = cron.split()
+        if len(fields) != 5 or any(_CRON_FULL.fullmatch(field) is None for field in fields):
+            errors.append(
+                ("$/operations/backup/schedule/cron",
+                 f"not a five-field cron expression: {cron!r}")
+            )
+    if schedule.get("status") == "current" and not cron:
+        errors.append(
+            ("$/operations/backup/schedule",
+             "a 'current' backup schedule must carry the verified 'cron' expression")
+        )
 
 
 # --------------------------------------------------------------------------
