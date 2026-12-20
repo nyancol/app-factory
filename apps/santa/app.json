@@ -21,12 +21,12 @@
         "branch": "main",
         "compose_path": "compose.yaml",
         "mode": "deploy",
-        "redeploy_policy": "always",
+        "redeploy_policy": "never",
         "sync_interval_minutes": 5,
         "auto_sync": true,
         "pull_image_after_sync": true,
-        "redeploy_after_sync": true,
-        "evidence": "Arcane v3.3.1 read on 2026-12-19: GET /api/agents/0/gitops/syncs + GET /api/agents/0/projects/{id}/runtime; the live OpenAPI spec defines syncInterval in minutes (5 here)"
+        "redeploy_after_sync": false,
+        "evidence": "Arcane v3.3.1 read on 2026-12-19: GET /api/agents/0/gitops/syncs + GET /api/agents/0/projects/{id}/runtime; the live OpenAPI spec defines syncInterval in minutes (5 here); re-read 2026-12-20: after secret-santa PR #66 merged, the automatic redeploy ran at 10:44:59Z (current app container), then the coordinator set redeployPolicy=never (owner files-only choice) and Arcane normalized redeployAfterSync=false — pullImageAfterSync stays true"
       }
     }
   },
@@ -321,8 +321,8 @@
         "runtime": {
           "observed_status": "running",
           "observed_health": "healthy",
-          "sync_commit": "64654a0efd3c39660656a0a124e85cdc64982880",
-          "evidence": "Arcane GET /api/agents/0/projects/{id}/runtime on 2026-12-19; the synced commit equals the repository main HEAD (release 0.15.0)"
+          "sync_commit": "56e0d82ec87a323de28d1c50ccffa9b0c3de057b",
+          "evidence": "Arcane GET /api/agents/0/projects/{id}/runtime on 2026-12-19; the synced commit equals the repository main HEAD (release 0.15.0). 2026-12-20: after secret-santa PR #66 merged (10:44:21Z) the automatic redeploy at 10:44:59Z recreated the app container on main 56e0d82e…; /api/health answers 200 (SNAPSHOT_HOOK_TOKEN unset — the snapshot endpoint fails closed with 404)"
         },
         "note": "prod is built from source at deploy time (image secret-santa:latest) and publishes no host port; the Arcane environment holds only the OpenBao bootstrap pair plus structural values — every secret-bearing value is fetched at boot by the entrypoint"
       },
@@ -549,7 +549,7 @@
         {
           "name": "prod consistent snapshot",
           "status": "gap",
-          "store": "/data/app-backup.db in the secret-santa_secret-santa-data volume (mounted rw at /data in the prod santa container, live 2026-12-20; SQLite in WAL mode) — the snapshot file does not exist today: producing it needs a santa-owned snapshot step (proposed by secret-santa PR #66, open, not merged — nothing runs yet)",
+          "store": "/data/app-backup.db in the secret-santa_secret-santa-data volume (mounted rw at /data in the prod santa container, live 2026-12-20; SQLite in WAL mode) — the snapshot file does not exist today: the santa-owned snapshot step is merged (secret-santa PR #66, 2026-12-20T10:44:21Z) and live in the auto-redeployed container, but no snapshot exists until a zerobyte job runs it",
           "include": ["/app-backup.db"],
           "disposable": false,
           "note": "an application-consistent snapshot file written by better-sqlite3's online backup (db.backup()) or VACUUM INTO via atomic rename, gated on PRAGMA integrity_check and triggered by zerobyte's fail-closed pre-backup webhook; a restic copy of the live app.db + -wal/-shm is not application-consistent, so the live files stay out of the include set (-shm is rebuildable and never a backup input); until the snapshot step exists the only consistent option is an owner-approved cold-copy window"
@@ -612,7 +612,7 @@
         },
         "procedure": "docker stop santa; quarantine the old data (move or delete /data/app.db plus the old /data/app.db-wal and /data/app.db-shm — an old WAL left in place can replay into the restored snapshot); place the restored app-backup.db at /data/app.db (cold-copy restores place the quiesced app.db set instead); PRAGMA integrity_check on the placed file through a read-only better-sqlite3 handle before starting anything; docker start santa; https://santa.patates.club/api/health must answer 200 with status ok and db ok; rehearsal first on an empty temp volume with a scratch container, yearly after; secret-santa-preprod-data is never a restore source or target for prod; restores run only on explicit owner order",
         "rehearsed": false,
-        "note": "the app's ops-data skill documents the sequence but describes the old live-file method and coverage that does not exist — its update to the snapshot method and the ordered stop/quarantine/place/check/start sequence is part of secret-santa PR #66 (open, not merged); no restore has ever run against a real santa snapshot because none exists"
+        "note": "the app's ops-data skill documents the sequence but describes the old live-file method and coverage that does not exist — its update to the snapshot method and the ordered stop/quarantine/place/check/start sequence merged as secret-santa PR #66 (2026-12-20T10:44:21Z); no restore has ever run against a real santa snapshot because none exists"
       },
       "detail": [
         {
@@ -633,17 +633,17 @@
         {
           "name": "restore runbook",
           "status": "planned",
-          "note": "the restore sequence with a rehearsal-first policy is documented in the ops-data skill but describes the old live-file method and has never been verified against a real santa snapshot because none exists; its update to the snapshot method is part of secret-santa PR #66 (open, not merged)"
+          "note": "the restore sequence with a rehearsal-first policy is documented in the ops-data skill but describes the old live-file method and has never been verified against a real santa snapshot because none exists; its update to the snapshot method merged as secret-santa PR #66 (2026-12-20T10:44:21Z) and is live in the auto-redeployed container"
         },
         {
           "name": "consistency method",
           "status": "planned",
-          "note": "selected by the owner on 2026-12-20: the app-consistent snapshot file (better-sqlite3 db.backup() or VACUUM INTO, atomic rename, PRAGMA integrity_check gate, triggered by zerobyte's fail-closed pre-backup webhook — the app has no snapshot endpoint on main; it is proposed by secret-santa PR #66, open 2026-12-20 at head 48133aeb4d11c2e52d7253e97a786f638be5ec54 on branch feat/backup-snapshot-endpoint, CI/SAST green with the coordinator reproducing its 43 focused tests, but not merged, so no endpoint on main and nothing running); it stays planned until secret-santa PR #66 lands and a real snapshot and rehearsal verify it; until then the only consistent option is an owner-approved cold-copy window, which zerobyte's own docs call a blunt strategy; the places schedule uses the live-file pattern and carries the same limitation — its migration is a separate owner-owned follow-up"
+          "note": "selected by the owner on 2026-12-20: the app-consistent snapshot file (better-sqlite3 db.backup() or VACUUM INTO, atomic rename, PRAGMA integrity_check gate, triggered by zerobyte's fail-closed pre-backup webhook — the endpoint is on main now: secret-santa PR #66 merged 2026-12-20T10:44:21Z as 56e0d82ec87a323de28d1c50ccffa9b0c3de057b and the automatic Arcane redeploy at 10:44:59Z put it in the running container; SNAPSHOT_HOOK_TOKEN is unset, so it fails closed with 404 on the internal and public paths); it stays planned until a real snapshot and rehearsal verify it; until then the only consistent option is an owner-approved cold-copy window, which zerobyte's own docs call a blunt strategy; the places schedule uses the live-file pattern and carries the same limitation — its migration is a separate owner-owned follow-up"
         },
         {
           "name": "webhook integration contract",
           "status": "planned",
-          "note": "zerobyte POSTs the pre-backup hook internally to http://santa:3000/api/v1/backup/snapshot over the shared Docker network; WEBHOOK_ALLOWED_ORIGINS=http://santa:3000 and WEBHOOK_TIMEOUT >=60s are merged in Backups/compose.yaml but absent from the running container — they apply at the owner's manual redeploy (timeout measured then); auth: Authorization: Bearer <SNAPSHOT_HOOK_TOKEN> from secret/santa/prod/backup (field hook_secret), fail-closed when unset; the endpoint db.backup()s with fsync + atomic rename, gated on PRAGMA integrity_check; owner decision 2026-12-20: block the public Caddy path first — merged as deployments PR #12 and live since 2026-12-20 (see the public-path block detail item); the public Caddy fallback is not approved; token and header injection stay out of every repository and PR (secret staging open); cold-copy: a failed post-backup start hook leaves the app stopped — zerobyte warns, the alert closes once the container is verified running"
+          "note": "zerobyte POSTs the pre-backup hook internally to http://santa:3000/api/v1/backup/snapshot; WEBHOOK_ALLOWED_ORIGINS=http://santa:3000 and WEBHOOK_TIMEOUT >=60s are merged in Backups/compose.yaml but absent from the running container — they apply at the owner's manual redeploy (timeout measured then); auth: Bearer <SNAPSHOT_HOOK_TOKEN> from secret/santa/prod/backup (hook_secret), fail-closed when unset — unset today: the endpoint (live via the PR #66 merge and the 10:44:59Z auto redeploy) returns 404 on both paths until the token is staged; it db.backup()s with fsync + atomic rename, gated on PRAGMA integrity_check; owner decision 2026-12-20: block the public Caddy path first — merged (deployments PR #12) and live (see that detail item); the public Caddy fallback is not approved; token and header injection stay out of every repository and PR (secret staging open); cold-copy: a failed post-backup start hook leaves the app stopped — zerobyte warns, the alert closes once the container is verified running"
         },
         {
           "name": "public-path block (deployments PR #12)",
@@ -652,7 +652,7 @@
             "repository": "nyancol/selfhosted-deployments",
             "path": "ReverseProxy/Caddyfile"
           },
-          "note": "deployments PR #12 merged 2026-12-20T10:20:52Z as 100703564d03158919a1c4799800e6a562c3b34c (approved head 7b3a5e00b82ee028e4d85e08d0a0413e6010b53b); a default redeploy left the container unchanged, then the owner-approved forceRecreate redeploy created reverse_proxy_caddy dfdf45a2… (full id in docs/backup-procedure.md) at 2026-12-20T10:42:44Z — all three services running again at 10:43Z, the HTTP/2 error not preventing recreation. Live probes: public prod and staging return empty 404s for /api/v1/backup/snapshot and its query variant; prod / and /api/health return 200; /api/v1/backup/snapshotX reaches the app and returns 401 (24 bytes); staging's other routes return 502 (santa-staging absent) while the exact hook path is blocked first. Internal zerobyte → santa stays allowed: direct http://santa:3000/ returns 200 from zerobyte, the hook returns 401 because secret-santa PR #66 is not live. Backup redeployPolicy remains never; the running zerobyte still has no santa mount and no WEBHOOK_* env."
+          "note": "deployments PR #12 merged 2026-12-20T10:20:52Z as 100703564d03158919a1c4799800e6a562c3b34c (approved head 7b3a5e00b82ee028e4d85e08d0a0413e6010b53b); a default redeploy left it unchanged, then the owner-approved forceRecreate redeploy created reverse_proxy_caddy dfdf45a2… (full id in docs/backup-procedure.md) at 10:42:44Z — all three services running 10:43Z, HTTP/2 error not preventing it. Probes after that: public prod and staging empty-404 the hook path and its query variant; prod / and /api/health 200; /api/v1/backup/snapshotX reaches the app (401, 24 bytes); staging's other routes 502 (santa-staging absent) — the hook path blocked first. Update after secret-santa PR #66 merged (10:44:21Z) and the 10:44:59Z auto redeploy: the hook endpoint is live and fails closed — SNAPSHOT_HOOK_TOKEN unset returns 404 on the internal and public paths; app root/health 200, direct http://santa:3000/ from zerobyte allowed. Backup redeployPolicy stays never; the running zerobyte has no santa mount and no WEBHOOK_* env"
         },
         {
           "name": "apply precondition (Backup auto-sync)",
@@ -729,8 +729,8 @@
         "kind": "repo",
         "label": "application repository",
         "location": "nyancol/secret-santa",
-        "ref": "64654a0efd3c39660656a0a124e85cdc64982880",
-        "detail": "main HEAD, re-read 2026-12-20 from a fresh clone: compose files, Dockerfile, prod entrypoint, workflows, ops skills (including the stale ops-data backup runbook), .env.sample"
+        "ref": "56e0d82ec87a323de28d1c50ccffa9b0c3de057b",
+        "detail": "main HEAD, re-read 2026-12-20 from a fresh clone: compose files, Dockerfile, prod entrypoint, workflows, ops skills (including the stale ops-data backup runbook), .env.sample; re-read after the secret-santa PR #66 merge (10:44:21Z): main carries the snapshot endpoint"
       },
       {
         "kind": "repo",
@@ -760,7 +760,7 @@
         "kind": "api",
         "label": "secret-santa snapshot-endpoint PR status",
         "location": "github.com (read-only)",
-        "detail": "PR #66 read OPEN on 2026-12-20 (~10:10Z; opened 01:07:32Z) at head 48133aeb4d11c2e52d7253e97a786f638be5ec54, branch feat/backup-snapshot-endpoint: CI (typecheck/test/build, npm audit, secret scan, Dockerfile builds) and Semgrep SAST green; not merged — no snapshot endpoint on main and nothing running; the coordinator reproduced the PR's 43 focused tests"
+        "detail": "PR #66 (branch feat/backup-snapshot-endpoint, head 48133aeb4d11c2e52d7253e97a786f638be5ec54, CI typecheck/test/build, npm audit, secret scan, Dockerfile builds and Semgrep SAST green; the coordinator reproduced its 43 focused tests) MERGED 2026-12-20T10:44:21Z as 56e0d82ec87a323de28d1c50ccffa9b0c3de057b: the snapshot endpoint is on main and live in the running santa container after the 10:44:59Z auto redeploy — SNAPSHOT_HOOK_TOKEN unset, so it fails closed (404)"
       },
       {
         "kind": "api",
