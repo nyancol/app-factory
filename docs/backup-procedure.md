@@ -657,7 +657,7 @@ the files if they are ever lost).
    The job's warning/failure outcomes now alert through this destination.
    For cold-copy hooks, a failed post-backup start hook stays an alert the
    on-call closes only after the container is verified running again.
-   
+
 **Still open (explicitly open after the rollout — owner approval/order
 required):**
 
