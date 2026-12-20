@@ -636,9 +636,14 @@
           "note": "selected by the owner on 2026-12-20: the app-consistent snapshot file (better-sqlite3 db.backup() or VACUUM INTO, atomic rename, PRAGMA integrity_check gate, triggered by zerobyte's fail-closed pre-backup webhook — the app has no snapshot endpoint today, verified by reading the repository); it stays planned until the secret-santa PR lands and a real snapshot and rehearsal verify it; until then the only consistent option is an owner-approved cold-copy window, which zerobyte's own docs call a blunt strategy; the places schedule uses the live-file pattern and carries the same limitation — its migration is a separate owner-owned follow-up"
         },
         {
-          "name": "webhook rollout requirements",
+          "name": "webhook integration contract",
           "status": "planned",
-          "note": "owning-repository work before any snapshot-backed run: the snapshot endpoint's origin must be listed in zerobyte's WEBHOOK_ALLOWED_ORIGINS (environment change plus zerobyte restart) with a verified network path from the zerobyte container (compose network or host.docker.internal:host-gateway on Linux); WEBHOOK_TIMEOUT (default 60s) must sit above the measured snapshot-plus-integrity-check duration — measured at rollout, not assumed; the scoped hook secret is stored via secret/tooling/ and rotated on the owner's schedule (zerobyte stores hook header values as plain text in its own configuration, which is why it must stay scoped and rotated); the santa endpoint must be authenticated (hook-secret check) and non-public — reachable only from the zerobyte network, never through the reverse proxy; for cold-copy hooks, a failed post-backup start hook leaves the app stopped: zerobyte marks the run as a warning and the alert is closed only after the container is verified running again"
+          "note": "the fixed pre-backup webhook contract: zerobyte POSTs internally to http://santa:3000/api/v1/backup/snapshot over a shared Docker network (santa answers as santa:3000 on caddy_public); zerobyte needs WEBHOOK_ALLOWED_ORIGINS=http://santa:3000 (env change + restart) and WEBHOOK_TIMEOUT >=60s pending post-deploy measurement; the request carries Authorization: Bearer <SNAPSHOT_HOOK_TOKEN>; the app-side token comes from the OpenBao path secret/santa/prod/backup (field hook_secret), delivered to the app as SNAPSHOT_HOOK_TOKEN and fail-closed when unset; the endpoint runs db.backup() to a temp file with fsync + atomic rename and gates on PRAGMA integrity_check; the token value and the zerobyte-side header-injection step stay out of this PR — staging the secret is a pre-apply owner/operator action (still open); for cold-copy hooks, a failed post-backup start hook leaves the app stopped: zerobyte marks the run as a warning and the alert is closed only after the container is verified running again"
+        },
+        {
+          "name": "apply precondition (Backup auto-sync)",
+          "status": "planned",
+          "note": "the zerobyte stack's Arcane sync is NOT inert on merge: read-only Arcane v3.3.1 read at 2026-12-20T00:40Z (GET /api/agents/0/gitops/syncs) shows Backup (sync id 22dede6a-b271-4f27-a422-fc5664c7f876) with autoSync true, syncInterval 5 minutes, redeployPolicy running, redeployAfterSync false, pullImageAfterSync false and lastSyncCommit 462863c1b4be94c22665c18f5c95a1e71ecf1279, so merging the deployments PRs can trigger the next sync and apply the santa provisioning entries (including restic init) on merge; before any merge, the zerobyte stack's sync policy must be switched to the approved manual policy or apply-on-merge must get explicit owner approval — merging is never claimed inert under the current policy; the live policy is not changed from here and the deployments PR (PR #10) is blocked on this owner decision"
         },
         {
           "name": "freshness reporting and alerting",
@@ -729,7 +734,7 @@
         "kind": "api",
         "label": "Arcane GitOps syncs and project runtime",
         "location": "arcane.patates.club",
-        "detail": "read-only with fresh AppRole credentials: GET /api/agents/0/gitops/syncs, GET /api/agents/0/projects/{id}/runtime, GET /api/version (v3.3.1); no sync, redeploy or mutation"
+        "detail": "read-only with fresh AppRole credentials: GET /api/agents/0/gitops/syncs, GET /api/agents/0/projects/{id}/runtime, GET /api/version (v3.3.1); no sync, redeploy or mutation; fresh re-read 2026-12-20T00:40Z: the Backup sync (id 22dede6a-b271-4f27-a422-fc5664c7f876) shows autoSync true, syncInterval 5 minutes, redeployPolicy running, redeployAfterSync false, pullImageAfterSync false, lastSyncCommit 462863c1b4be94c22665c18f5c95a1e71ecf1279 — the merge-is-inert precondition for the deployments PRs"
       },
       {
         "kind": "api",

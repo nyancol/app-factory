@@ -435,6 +435,17 @@ class ValidatorTests(unittest.TestCase):
         consistency = {i["name"]: i for i in backup["detail"]}["consistency method"]
         self.assertIn("selected by the owner on 2026-12-20", consistency["note"])
         self.assertIn("stays planned until", consistency["note"])
+        # the santa-specific webhook contract is recorded with its fixed
+        # endpoint, OpenBao path and fail-closed behavior — not the generic
+        # hook-secret pattern
+        webhook = {i["name"]: i for i in backup["detail"]}["webhook integration contract"]
+        self.assertIn("http://santa:3000/api/v1/backup/snapshot", webhook["note"])
+        self.assertIn("secret/santa/prod/backup", webhook["note"])
+        self.assertIn("fail-closed when unset", webhook["note"])
+        self.assertNotIn("X-Zerobyte-Hook-Secret", webhook["note"])
+        precondition = {i["name"]: i for i in backup["detail"]}["apply precondition (Backup auto-sync)"]
+        self.assertIn("NOT inert on merge", precondition["note"])
+        self.assertIn("22dede6a-b271-4f27-a422-fc5664c7f876", precondition["note"])
         playlist_item = coverage["prod playlist (host directory)"]
         self.assertIn("owner decision 2026-12-20: NO playlist backup", playlist_item["note"])
         self.assertIn("accepted exposure", playlist_item["note"])

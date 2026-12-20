@@ -95,18 +95,23 @@ in the owning repositories' follow-up work):
   and the zerobyte container must be able to reach it — on the same compose
   network, or via the host with `host.docker.internal:host-gateway` on Linux.
 - `WEBHOOK_TIMEOUT` (default 60 s) must sit comfortably above the measured
-  snapshot-plus-integrity-check duration; measure at rollout, not by
-  assumption.
-- The hook secret is a scoped random value, not a reusable credential; it is
-  stored in OpenBao under the `secret/tooling/` pattern, given to the zerobyte
-  schedule configuration by the owner (UI, or API on the owner's request;
-  never a repository or a manifest), and rotated on the owner's schedule —
-  note zerobyte stores hook header values as plain text in its own
-  configuration, which is exactly why the secret must stay scoped and
-  rotated.
+  snapshot-plus-integrity-check duration (santa: >=60 s pending post-deploy
+  measurement); measure at rollout, not by assumption.
+- The hook secret is a scoped, app-specific credential, not a reusable
+  account credential: the pre-backup request authenticates with an
+  `Authorization: Bearer <token>` header (the zerobyte-side header injection
+  is owner/operator work), and the token lives in the app's own OpenBao path
+  — santa's instantiation: `secret/santa/prod/backup`, field `hook_secret`,
+  delivered to the app as `SNAPSHOT_HOOK_TOKEN`, **fail-closed when unset**.
+  Staging it is a pre-apply owner/operator action; the value never appears in
+  a repository, a manifest, or a log — note zerobyte stores hook header
+  values as plain text in its own configuration, which is exactly why the
+  secret must stay scoped and rotated.
 - The snapshot endpoint itself must be **authenticated** (it verifies the
-  hook secret) and **non-public**: reachable only from the zerobyte
-  container/network, never routed through the reverse proxy.
+  bearer token) and **non-public**: reachable only from the zerobyte
+  container/network, never routed through the reverse proxy (santa's
+  instantiation: internal `POST http://santa:3000/api/v1/backup/snapshot`
+  over a shared Docker network, with `WEBHOOK_ALLOWED_ORIGINS=http://santa:3000`).
 
 Which method an app uses is an owner decision recorded in its manifest.
 Credentials are real and permanent parts of this design — repository
@@ -147,7 +152,20 @@ is involved at any point:
    provisioning file is applied once at container startup; production
    application of the santa entries is itself an explicit owner approval
    through this manual flow — an automatic apply-on-merge pipeline was
-   explicitly dropped and is not proposed. Arcane API facts are taken from
+   explicitly dropped and is not proposed.
+   **Merge is not inert under the current policy:** the zerobyte stack's
+   Backup sync is verified (read-only, 2026-12-20T00:40Z, Arcane v3.3.1
+   `GET /api/agents/0/gitops/syncs`, sync id
+   `22dede6a-b271-4f27-a422-fc5664c7f876`) as autoSync=true, syncInterval=5
+   minutes, redeployPolicy=running, redeployAfterSync=false,
+   pullImageAfterSync=false. Merging the deployments PR can therefore
+   trigger the next sync and apply the santa entries (including restic
+   init) on merge. Before any merge, either switch the zerobyte stack's
+   sync policy to the approved manual policy, or obtain explicit owner
+   approval for apply-on-merge — a merge is never presented as inert under
+   the current policy, and the live policy is not changed from here (the
+   deployments PR is blocked on this owner decision).
+   Arcane API facts are taken from
    the live OpenAPI spec of the running instance (v3.3.1, `/api/agents/0/...`
    paths — the deployments repo's canonical arcane skill still documents
    v2.17.3 `environments/0` paths, a drift already recorded in app-factory's
@@ -391,11 +409,14 @@ if they are ever lost).
 production resources or any apply):**
 
 1. **PR (secret-santa):** the snapshot step — an **authenticated,
-   non-public** maintenance endpoint or script (hook-secret-checked,
-   reachable only from the zerobyte network, never routed through the
-   reverse proxy) using `db.backup()`/`VACUUM INTO` to write
-   `/data/app-backup.db` via atomic rename, gated on
-   `PRAGMA integrity_check`, callable by the pre-backup webhook; plus the
+   non-public** maintenance endpoint at
+   `POST /api/v1/backup/snapshot` (reachable only from the zerobyte network,
+   never routed through the reverse proxy) that verifies the
+   `Authorization: Bearer <SNAPSHOT_HOOK_TOKEN>` header (token from
+   `secret/santa/prod/backup`, field `hook_secret`, delivered as
+   `SNAPSHOT_HOOK_TOKEN`, fail-closed when unset) and uses
+   `db.backup()`/`VACUUM INTO` to write `/data/app-backup.db` via temp file,
+   fsync and atomic rename, gated on `PRAGMA integrity_check`; plus the
    ops-data runbook update to the snapshot method **and the ordered restore
    sequence** (stop → quarantine old db + sidecars → place → integrity
    check → start → health check).
@@ -415,11 +436,25 @@ production resources or any apply):**
    project redeploy/recreate, and verifies runtime, health and the exact
    resource delta (santa repository `secret-santa-in-pi` and volume healthy,
    nine pre-existing resources untouched). No zerobyte API key is involved.
-4. **Webhook configuration:** add the snapshot endpoint's origin to
-   `WEBHOOK_ALLOWED_ORIGINS` (with the network path from the zerobyte
-   container — compose network or `host.docker.internal:host-gateway`), set
-   `WEBHOOK_TIMEOUT` above the measured snapshot-plus-integrity-check
-   duration, and store/rotate the scoped hook secret via `secret/tooling/`.
+   **Precondition (merge is not inert):** the Backup sync is currently
+   autoSync=true every 5 minutes with redeployPolicy=running, redeployAfterSync=false
+   (verified read-only 2026-12-20T00:40Z, sync id
+   `22dede6a-b271-4f27-a422-fc5664c7f876`), so a merge can trigger the next
+   sync and apply the santa entries (including restic init) on its own —
+   switch the zerobyte stack's sync policy to the approved manual policy
+   before merge, or obtain explicit owner approval for apply-on-merge; the
+   live policy is not changed from here (the deployments PR is blocked on
+   this decision).
+4. **Webhook configuration (fixed integration contract):** the zerobyte
+   pre-backup webhook POSTs internally to
+   `http://santa:3000/api/v1/backup/snapshot` over a shared Docker network;
+   zerobyte needs `WEBHOOK_ALLOWED_ORIGINS=http://santa:3000` (env change
+   plus restart) and `WEBHOOK_TIMEOUT` >=60 s pending post-deploy
+   measurement; the request carries `Authorization: Bearer
+   <SNAPSHOT_HOOK_TOKEN>`; the app-side token is staged as a pre-apply
+   owner/operator action in the OpenBao path `secret/santa/prod/backup`
+   (field `hook_secret`), fail-closed when unset — the token value and the
+   zerobyte-side header-injection step stay out of every repository and PR.
 5. **Owner-managed job settings (browser UI, valid manual option):** create
    the santa backup job with the selected cron, include/exclude paths,
    keepLast-10 retention, pre/post webhooks and notification routing; only
