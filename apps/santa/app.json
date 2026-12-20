@@ -522,7 +522,7 @@
     },
     "backup": {
       "status": "gap",
-      "note": "no Secret Santa backup exists in zerobyte today (re-verified read-only on 2026-12-20 against a fresh consistent copy of the zerobyte database, the zerobyte container mount list and the live santa container mounts): no santa repository, volume, schedule or task row exists and the secret-santa_secret-santa-data volume is not mounted into zerobyte; the nightly prod snapshot described by the app's ops-data runbook is stale documentation, not live coverage; the coverage, schedule, retention and restore values below are the designed procedure (docs/backup-procedure.md) and flip to current only after a fresh snapshot proves them",
+      "note": "no Secret Santa backup exists in zerobyte today (re-verified read-only on 2026-12-20 against a fresh consistent copy of the zerobyte database, the zerobyte container mount list and the live santa container mounts, and re-read again at 00:49Z after the santa desired state and this procedure merged): no santa repository, volume, schedule or task row exists and the secret-santa_secret-santa-data volume is not mounted into zerobyte — the merges themselves (deployments PR #10, app-factory PR #4, both 2026-12-20T00:47:49Z) created no backup, job, schedule, secret or restore evidence; the nightly prod snapshot described by the app's ops-data runbook is stale documentation, not live coverage; the coverage, schedule, retention and restore values below are the designed procedure (docs/backup-procedure.md) and flip to current only after a fresh snapshot proves them",
       "evidence": [
         {
           "repository": "nyancol/app-factory",
@@ -537,7 +537,7 @@
         {
           "repository": "nyancol/selfhosted-deployments",
           "path": "Backups/compose.yaml",
-          "note": "the zerobyte deployment; no santa volume is mounted into it (live container inspected read-only 2026-12-20)"
+          "note": "the zerobyte deployment; since PR #10 merged (2026-12-20T00:47:49Z) main declares the santa volume mount as desired state, while the running container still mounts no santa volume (live container inspected read-only 2026-12-20, post-merge re-read 00:49Z)"
         }
       ],
       "coverage": [
@@ -613,7 +613,7 @@
         {
           "name": "zerobyte coverage",
           "status": "gap",
-          "note": "exact inventory from fresh consistent read-only database copies on 2026-12-20 (re-read twice the same day, last at 00:21Z): five repositories (vaultwarden-in-pi, immich-in-pi, pocketid-in-pi, places-in-pi, LGTM in Pi, all healthy), six volumes (Caddy, Immich, Pocket-ID, VaultWarden, Places, LGTM) and five enabled schedules all last-success (pocket-id 00:48, vaultwarden 01:33, LGTM 02:25, places 03:15, immich 04:35 Europe/Paris, all keepLast 10); there is no Secret Santa repository, volume, schedule or task row, and the live zerobyte container mounts no santa path (no API key needed); an operator report claiming nightly santa snapshots into secret-santa-in-pi was checked against this inventory and does not hold — the names exist only in documentation, not in the scheduler"
+          "note": "exact inventory from fresh consistent read-only database copies on 2026-12-20 (re-read twice the same day, last at 00:21Z): five repositories (vaultwarden-in-pi, immich-in-pi, pocketid-in-pi, places-in-pi, LGTM in Pi, all healthy), six volumes (Caddy, Immich, Pocket-ID, VaultWarden, Places, LGTM) and five enabled schedules all last-success (pocket-id 00:48, vaultwarden 01:33, LGTM 02:25, places 03:15, immich 04:35 Europe/Paris, all keepLast 10); there is no Secret Santa repository, volume, schedule or task row, and the live zerobyte container mounts no santa path (no API key needed); re-read at 00:49Z after the santa desired state merged on the deployments main: the zerobyte container is the same one (created 2026-12-19T18:51:26Z, still running) with unchanged mounts — the merge caused no recreate and no santa resource; an operator report claiming nightly santa snapshots into secret-santa-in-pi was checked against this inventory and does not hold — the names exist only in documentation, not in the scheduler"
         },
         {
           "name": "proposed zerobyte configuration",
@@ -623,7 +623,7 @@
             "path": "Backups/provisioning.json",
             "note": "the provisioned resources: Backups/compose.yaml carries the external read-only volume mount, provisioning.json gains the santa repository and volume entries — new entries only, the nine existing UI-managed resources stay untouched"
           },
-          "note": "desired state lands as deployments-repository PRs (the ro mount plus the provisioning.json entries: repository secret-santa-in-pi, rest backend http://192.168.1.121:8000, path secret-santa; volume directory backend at the mount) — an unapplied proposal: the approved provisioning.json scope today is LGTM-only, no additional resources are approved, the nine UI-managed resources stay UI-managed and the automatic main-merge apply was canceled; the owner approved PR preparation only (2026-12-20), not production resources or an apply; production application later runs through the manual Arcane gitops sync plus a redeploy/recreate, verified against the runtime and the resource delta — no zerobyte API key is needed here; the backup job is not provisioning-file-supported and stays API/UI-managed — the short-lived secret/tooling/zerobyte-admin key flow engages only on an owner request to automate them, with read-back verification and cleanup; a fresh snapshot must be verified before any status here flips to current"
+          "note": "desired state merged on the deployments main (PR #10, 2026-12-20T00:47:49Z — merge digests in verification.sources and docs/backup-procedure.md): the merged files carry the external read-only volume mount and the santa provisioning entries (repository secret-santa-in-pi, rest backend http://192.168.1.121:8000, path secret-santa; volume directory backend at the mount) — merged is not applied: the production provisioning scope at the last apply is LGTM-only, the nine UI-managed resources stay UI-managed, no santa resource exists, and the entries reach the running zerobyte only through a separate explicit owner manual redeploy (redeployPolicy=never bars merge-time application); production application later runs through the owner-approved widened scope plus the manual gitops sync and redeploy/recreate; the backup job is not provisioning-file-supported and stays API/UI-managed (API-key flow only on an owner request — procedure section 4); a fresh snapshot must be verified before any status here flips to current"
         },
         {
           "name": "restore runbook",
@@ -633,17 +633,17 @@
         {
           "name": "consistency method",
           "status": "planned",
-          "note": "selected by the owner on 2026-12-20: the app-consistent snapshot file (better-sqlite3 db.backup() or VACUUM INTO, atomic rename, PRAGMA integrity_check gate, triggered by zerobyte's fail-closed pre-backup webhook — the app has no snapshot endpoint today, verified by reading the repository); it stays planned until the secret-santa PR lands and a real snapshot and rehearsal verify it; until then the only consistent option is an owner-approved cold-copy window, which zerobyte's own docs call a blunt strategy; the places schedule uses the live-file pattern and carries the same limitation — its migration is a separate owner-owned follow-up"
+          "note": "selected by the owner on 2026-12-20: the app-consistent snapshot file (better-sqlite3 db.backup() or VACUUM INTO, atomic rename, PRAGMA integrity_check gate, triggered by zerobyte's fail-closed pre-backup webhook — the app has no snapshot endpoint today, verified by reading the repository and re-verified 2026-12-20T00:49Z after the deployments merge: no snapshot endpoint on main and no open app PR); it stays planned until the secret-santa PR lands and a real snapshot and rehearsal verify it; until then the only consistent option is an owner-approved cold-copy window, which zerobyte's own docs call a blunt strategy; the places schedule uses the live-file pattern and carries the same limitation — its migration is a separate owner-owned follow-up"
         },
         {
           "name": "webhook integration contract",
           "status": "planned",
-          "note": "the fixed pre-backup webhook contract: zerobyte POSTs internally to http://santa:3000/api/v1/backup/snapshot over a shared Docker network (santa answers as santa:3000 on caddy_public); zerobyte needs WEBHOOK_ALLOWED_ORIGINS=http://santa:3000 (env change + restart) and WEBHOOK_TIMEOUT >=60s pending post-deploy measurement; the request carries Authorization: Bearer <SNAPSHOT_HOOK_TOKEN>; the app-side token comes from the OpenBao path secret/santa/prod/backup (field hook_secret), delivered to the app as SNAPSHOT_HOOK_TOKEN and fail-closed when unset; the endpoint runs db.backup() to a temp file with fsync + atomic rename and gates on PRAGMA integrity_check; the token value and the zerobyte-side header-injection step stay out of this PR — staging the secret is a pre-apply owner/operator action (still open); for cold-copy hooks, a failed post-backup start hook leaves the app stopped: zerobyte marks the run as a warning and the alert is closed only after the container is verified running again"
+          "note": "the fixed pre-backup webhook contract: zerobyte POSTs internally to http://santa:3000/api/v1/backup/snapshot over a shared Docker network (santa answers as santa:3000 on caddy_public); zerobyte needs WEBHOOK_ALLOWED_ORIGINS=http://santa:3000 (env change + restart) and WEBHOOK_TIMEOUT >=60s pending post-deploy measurement; the request carries Authorization: Bearer <SNAPSHOT_HOOK_TOKEN>; the app-side token comes from the OpenBao path secret/santa/prod/backup (field hook_secret), delivered to the app as SNAPSHOT_HOOK_TOKEN and fail-closed when unset; the endpoint runs db.backup() to a temp file with fsync + atomic rename and gates on PRAGMA integrity_check; the token value and the zerobyte-side header-injection step stay out of every repository and PR — staging the secret is a pre-apply owner/operator action (still open); for cold-copy hooks, a failed post-backup start hook leaves the app stopped: zerobyte marks the run as a warning and the alert is closed only after the container is verified running again"
         },
         {
           "name": "apply precondition (Backup auto-sync)",
           "status": "planned",
-          "note": "the merge-is-inert risk is RESOLVED: the owner chose disable-auto-redeploy-first and the coordinator changed only the Backup sync's redeployPolicy from running to never at 2026-12-20T00:42Z, verified live (sync id 22dede6a-b271-4f27-a422-fc5664c7f876): autoSync true, syncInterval 5 minutes, redeployAfterSync false, pullImageAfterSync false, branch main, lastSyncCommit 462863c1b4be94c22665c18f5c95a1e71ecf1279, zero core-setting mismatches, project running, no sync or redeploy triggered; the earlier 00:40Z read had shown redeployPolicy running, which is what made a merge able to apply the santa provisioning entries (including restic init) on its own; with the policy at never, a merge may still sync files automatically but the zerobyte provisioning applies only after a separate explicit owner manual redeploy while the policy remains never"
+          "note": "the merge-is-inert risk is RESOLVED and the merge itself was confirmed inert: the coordinator changed only the Backup sync's redeployPolicy from running to never at 2026-12-20T00:42Z (owner decision, sync id 22dede6a-b271-4f27-a422-fc5664c7f876); the deployments and procedure PRs then merged at 2026-12-20T00:47:49Z and the post-merge read at 00:49Z verified the policy held — autoSync true, syncInterval 5 minutes, redeployAfterSync false, pullImageAfterSync false, redeployPolicy never, project running, no sync or redeploy triggered by the merge — while lastSyncCommit was still the pre-merge 462863c1b4be94c22665c18f5c95a1e71ecf1279 (last successful sync 00:47:34Z): the automatic file sync of the merged files was still pending, and even once it lands the zerobyte provisioning applies only after a separate explicit owner manual redeploy while the policy remains never; the earlier 00:40Z read had shown redeployPolicy running, which would have let a merge apply the santa entries (including restic init) on its own"
         },
         {
           "name": "freshness reporting and alerting",
@@ -734,7 +734,13 @@
         "kind": "api",
         "label": "Arcane GitOps syncs and project runtime",
         "location": "arcane.patates.club",
-        "detail": "read-only, fresh AppRole credentials, v3.3.1; no sync, redeploy or mutation. Re-read 2026-12-20T00:40Z: Backup sync 22dede6a-b271-4f27-a422-fc5664c7f876 autoSync true, syncInterval 5, redeployPolicy running, redeployAfterSync false, pullImageAfterSync false, lastSyncCommit 462863c1b4be94c22665c18f5c95a1e71ecf1279. Policy-change re-read 00:42Z: redeployPolicy now never, core settings verified unchanged, project running"
+        "detail": "read-only, v3.3.1; no sync, redeploy or mutation. 00:40Z read: Backup sync 22dede6a-b271-4f27-a422-fc5664c7f876 redeployPolicy running, lastSyncCommit 462863c1b4be94c22665c18f5c95a1e71ecf1279. 00:42Z: redeployPolicy changed to never, core settings unchanged, project running. Post-merge 00:49Z: redeployPolicy still never, project running, no sync or redeploy triggered by the merge, lastSyncCommit still the pre-merge 462863c… — the automatic file sync of the merged main was still pending"
+      },
+      {
+        "kind": "api",
+        "label": "GitHub merge records",
+        "location": "github.com (read-only)",
+        "detail": "app-factory PR #4 (head df8bf6e…, merge commit cc967de7… — both 64-hex digests, recorded in full in docs/backup-procedure.md) merged 2026-12-20T00:47:49Z; selfhosted-deployments PR #10 (head 3dd2442e67008a4547e9afa0569d659ca9a48350) merged the same time as merge commit 3246959f0fd6b447988ae209736902f074791946; the santa entries on the deployments main remain proposal-only desired state, never applied to the running zerobyte"
       },
       {
         "kind": "api",
@@ -758,7 +764,7 @@
         "kind": "live_config",
         "label": "zerobyte and santa container mounts",
         "location": "docker inspect (read-only) on the homelab host",
-        "detail": "zerobyte mounts only the Caddy/Immich/LGTM/Places/Pocket-ID/VaultWarden data paths plus the provisioning file; the prod santa service mounts secret-santa_secret-santa-data rw at /data and the host playlist directory read-only at /data/playlist; the volume content holds app.db (+-wal/-shm) and /data/ads (read 2026-12-20)"
+        "detail": "zerobyte mounts only the Caddy/Immich/LGTM/Places/Pocket-ID/VaultWarden data paths plus the provisioning file; the prod santa service mounts secret-santa_secret-santa-data rw at /data and the host playlist directory read-only at /data/playlist; the volume content holds app.db (+-wal/-shm) and /data/ads (read 2026-12-20). Post-merge 00:49Z: same container (created 2026-12-19T18:51:26Z) still running, no merge-time recreate; mounts still list no santa path; mounted provisioning file has no santa entries"
       },
       {
         "kind": "endpoint",

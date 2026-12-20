@@ -133,43 +133,58 @@ is involved at any point:
 2. **Provisioning PR** (`Backups/provisioning.json`): zerobyte v0.46.0's
    provisioning schema supports **repositories, volumes and secret
    references** — that is the whole managed scope (verified against the
-   upstream docs and the deployed file's own documentation). The entries
-   below are **an unapplied proposal** (the deployments PR #10 exists only
-   as that proposal — it has been prepared and opened, nothing is applied):
-   proposal PR preparation is approved, while production scope widening and
-   apply remain separate explicit owner approvals. The approved provisioning
-   scope today is LGTM-only — the nine pre-existing UI-managed resources
-   stay UI-managed and the automatic main-merge apply was canceled. Only
-   with the owner-approved widened scope are the santa
+   upstream docs and the deployed file's own documentation). The santa
+   entries are now **merged desired state, not applied state**: deployments
+   PR #10 merged at 2026-12-20T00:47:49Z (merge commit
+   `3246959f0fd6b447988ae209736902f074791946`, approved head
+   `3dd2442e67008a4547e9afa0569d659ca9a48350`), so `Backups/compose.yaml`
+   and `Backups/provisioning.json` on main carry the mount and the entries.
+   Merging changed nothing that runs: the production provisioning scope at
+   the last apply is LGTM-only — the nine pre-existing UI-managed resources
+   stay UI-managed, no santa resource exists, and the automatic main-merge
+   apply was canceled. Production scope widening and apply remain separate
+   explicit owner approvals: only with the owner-approved widened scope are
+   the santa
    repository (`secret-santa-in-pi`, rest backend `http://192.168.1.121:8000`,
    path `secret-santa`) and the volume (directory backend at the mount)
-   added. Adding *new* entries is safe: only resources carrying a
+   applied. Adding *new* entries is safe: only resources carrying a
    `provisioning_id` are matched by the startup sync, and a file-created
    resource gets one — the existing nine UI-managed resources must stay
    untouched (no adoption, no duplicates, no deletions).
-3. **Manual apply (separate owner approval)** — merge to main, then the
-   owner's approved operator runs the Arcane gitops sync for the zerobyte
-   stack (the `Backup` sync) followed by a project redeploy/recreate, so the
-   container restarts with the new compose and provisioning file. The
-   provisioning file is applied once at container startup; production
-   application of the santa entries is itself an explicit owner approval
-   through this manual flow — an automatic apply-on-merge pipeline was
-   explicitly dropped and is not proposed.
-   **Merge precondition — resolved (2026-12-20):** the earlier read
-   (00:40Z, Arcane v3.3.1, sync id
+3. **Manual apply (separate owner approval)** — the deployments PR is merged
+   (PR #10, 2026-12-20T00:47:49Z); what remains is that the owner's approved
+   operator runs the Arcane gitops sync for the zerobyte stack (the `Backup`
+   sync, if the automatic file sync has not already landed the merged files)
+   followed by a project redeploy/recreate, so the container restarts with
+   the new compose and provisioning file. The provisioning file is applied
+   once at container startup; production application of the santa entries is
+   itself an explicit owner approval through this manual flow — an automatic
+   apply-on-merge pipeline was explicitly dropped and is not proposed.
+   **Merge precondition — resolved, then exercised (2026-12-20):** the
+   earlier read (00:40Z, Arcane v3.3.1, sync id
    `22dede6a-b271-4f27-a422-fc5664c7f876`) had shown the Backup sync as
    autoSync=true, syncInterval=5 minutes, redeployPolicy=running — a merge
    could then apply the santa entries (including restic init) on its own.
    The owner chose disable-auto-redeploy-first, and the coordinator changed
    only the Backup sync's redeployPolicy to `never` at 00:42Z, verified
-   live with all core settings unchanged and the project running. With the
-   policy at `never`, a merge may still sync files automatically
-   (autoSync every 5 minutes), but the zerobyte provisioning applies only
+   live with all core settings unchanged and the project running. The merge
+   then ran under that policy and stayed inert: both PRs merged at
+   00:47:49Z — app-factory PR #4 (head
+   `df8bf6e62c5af9f8d8d9331b33d9941b97b013a573e07e9a175d43f4213568db`) as
+   merge commit
+   `cc967de7c8914508bbc42e92ecfb45250dbbbc115849a046b2d2c0849259f696`,
+   deployments PR #10 as merge commit
+   `3246959f0fd6b447988ae209736902f074791946` — and the
+   post-merge re-read at 00:49Z found redeployPolicy still `never`, the
+   project running, no sync or redeploy triggered, and the zerobyte
+   container untouched — the same container created 2026-12-19T18:51:26Z
+   still running (no merge-time recreate). The Backup sync's
+   lastSyncCommit was still the pre-merge `462863c1b4be94c22665c18f5c95a1e71ecf1279`
+   at that read, so the automatic file sync of the merged files was still
+   pending; even once it lands, the zerobyte provisioning applies only
    after a separate explicit owner manual redeploy while the policy remains
-   `never` — a merge may still sync files automatically but cannot apply
-   zerobyte provisioning on its own while redeployPolicy=never, and the
-   precondition stays resolved exactly as long as the policy stays
-   `never`.
+   `never`, and the precondition stays resolved exactly as long as the
+   policy stays `never`.
    Arcane API facts are taken from
    the live OpenAPI spec of the running instance (v3.3.1, `/api/agents/0/...`
    paths — the deployments repo's canonical arcane skill still documents
@@ -365,7 +380,11 @@ state on 2026-12-20:
 - **Disposable:** the preprod preview volume and the dev checkout database.
 - **Coverage:** gap — no santa repository, volume, schedule or task exists in
   zerobyte (fresh read-only inventories 2026-12-20, re-read again at
-  00:21Z the same day) and the volume is not mounted into zerobyte. A
+  00:21Z the same day; after the desired state merged — post-merge re-read
+  00:49Z — the zerobyte container was still the same one, running, with
+  unchanged mounts and no santa path) and the volume is not mounted into
+  zerobyte. The merges themselves created no backup, job, schedule, secret
+  or restore evidence. A
   conflicting operator report claiming nightly santa snapshots into
   `secret-santa-in-pi` was checked against this live evidence and does not
   hold: those names exist only in documentation and proposals, not in the
@@ -397,8 +416,8 @@ state on 2026-12-20:
 
 ## Owner decisions and follow-ups for the santa rollout
 
-State after the 2026-12-20 owner decisions — what is decided, what is
-approved for preparation, and what stays open:
+State after the 2026-12-20 owner decisions and the same-day merges — what is
+decided, what has merged as desired state, and what stays open:
 
 **Decided on 2026-12-20** (recorded as decisions in the manifest, not live
 facts): the **consistency method** — the app-consistent snapshot file, which
@@ -410,10 +429,11 @@ documented as platform practice rather than a santa live fact; and the
 mount, no include set, no rollout PR scope; the operator re-sources the files
 if they are ever lost).
 
-**Approved to prepare (PR proposals only — this approves drafting, not
-production resources or any apply):**
+**Prepared on 2026-12-20 (PR proposals — drafting approved, production
+resources and any apply stay separately owner-approved; per-item merge
+status noted):**
 
-1. **PR (secret-santa):** the snapshot step — an **authenticated,
+1. **PR (secret-santa) — still to open:** the snapshot step — an **authenticated,
    non-public** maintenance endpoint at
    `POST /api/v1/backup/snapshot` (reachable only from the zerobyte network,
    never routed through the reverse proxy) that verifies the
@@ -425,27 +445,39 @@ production resources or any apply):**
    ops-data runbook update to the snapshot method **and the ordered restore
    sequence** (stop → quarantine old db + sidecars → place → integrity
    check → start → health check).
-2. **PRs (selfhosted-deployments):** the compose mount
+2. **PRs (selfhosted-deployments) — merged:** the compose mount
    (`secret-santa_secret-santa-data` external, read-only) **and** the
-   `Backups/provisioning.json` entries for the santa repository and volume —
-   an unapplied proposal only: the approved provisioning scope today is
-   LGTM-only, the nine UI-managed resources stay UI-managed, and the
-   automatic main-merge apply was canceled. No playlist mount (the playlist
+   `Backups/provisioning.json` entries for the santa repository and volume
+   merged on main (PR #10, 2026-12-20T00:47:49Z, merge commit
+   `3246959f0fd6b447988ae209736902f074791946`, approved head
+   `3dd2442e67008a4547e9afa0569d659ca9a48350`) — merged desired state,
+   not applied: the production provisioning scope at the last apply is
+   LGTM-only, the nine UI-managed resources stay UI-managed, no santa
+   resource exists, and the automatic main-merge apply was canceled.
+   No playlist mount (the playlist
    exposure is accepted, decided above).
 
 **Still open (each needs its own explicit owner approval/order):**
 
-3. **Production apply of the desired state:** with the owner-approved widened
-   provisioning scope, merge the deployments PRs, then the approved operator
-   runs the Arcane gitops sync for the zerobyte stack (`Backup`) plus a
+3. **Production apply of the desired state:** the desired state is already
+   merged on the deployments main; what is still open is the owner-approved
+   widened provisioning scope plus the apply itself — the approved operator
+   runs the Arcane gitops sync for the zerobyte stack (`Backup`, if the
+   automatic file sync has not already landed the merged files) plus a
    project redeploy/recreate, and verifies runtime, health and the exact
    resource delta (santa repository `secret-santa-in-pi` and volume healthy,
    nine pre-existing resources untouched). No zerobyte API key is involved.
-   **Precondition resolved (2026-12-20):** the Backup sync's redeployPolicy
-   was changed from running to never (owner decision, coordinator-applied
-   and live-verified at 00:42Z) — a merge may sync files automatically, but
-   the provisioning applies only on this explicit owner manual redeploy
-   while the policy stays `never`.
+   **Precondition resolved and the merge confirmed inert (2026-12-20):** the
+   Backup sync's redeployPolicy was changed from running to never (owner
+   decision, coordinator-applied and live-verified at 00:42Z); PRs #4 and
+   #10 then merged at 00:47:49Z and the post-merge read at 00:49Z found the
+   policy still `never`, the zerobyte container unchanged (created
+   2026-12-19T18:51:26Z, still running — no merge-time recreate) and the
+   Backup sync's lastSyncCommit still the pre-merge
+   `462863c1b4be94c22665c18f5c95a1e71ecf1279` (automatic file sync
+   pending) — a merge may sync files automatically, but the provisioning
+   applies only on this explicit owner manual redeploy while the policy
+   stays `never`.
 4. **Webhook configuration (fixed integration contract):** the zerobyte
    pre-backup webhook POSTs internally to
    `http://santa:3000/api/v1/backup/snapshot` over a shared Docker network;
