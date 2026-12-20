@@ -171,7 +171,7 @@
           "kind": "sqlite",
           "container_path": "/app/data",
           "volume": "brick-tracker-preprod-data",
-          "note": "named volume owned by the brick-preprod compose project (the overlay overrides the prod bind mount)"
+          "note": "named volume owned by the brick-preprod compose project (the overlay overrides the prod compose's data volume)"
         },
         "note": "single preview slot on the homelab host, label-gated (preview label on a PR to main), same-repo branches only, forks refused outright (staging secrets are fetched on the homelab host); the slot is evicted by the next preview and torn down on PR close or label removal; the slot was not running at verification time (expected — it exists only while a preview is requested); origin verified via the overlay's public base URL and the Pocket-ID [Test] client callback; the overlay pins the staging environment identity in both the app badge and the node env"
       },
@@ -310,13 +310,14 @@
         "data_store": {
           "kind": "sqlite",
           "container_path": "/app/data",
-          "note": "bind mount, not a named volume: the runtime service config mounts the host path under the Arcane project directory (selfhosted-deployments/brick-tracker/brick-tracker-data) at /app/data; SQLite in WAL mode with uploads under /app/data/uploads (schema and migrations in server/db.ts)"
+          "volume": "brick-tracker_brick-tracker-data",
+          "note": "external named volume, migrated from the host bind path under the Arcane project directory on 2026-12-20 (owner-ordered one-time bind→volume migration: checksum-verified copy, PRAGMA integrity_check ok, identical row counts on all 8 tables, container recreated on the volume, old bind dir quarantined in place — see operations.backup placement); SQLite in WAL mode with uploads under /app/data/uploads (schema and migrations in server/db.ts)"
         },
         "runtime": {
           "observed_status": "running",
           "observed_health": "healthy",
           "sync_commit": "d694959a8f235868409a44de6137285db44afac8",
-          "evidence": "Arcane GET /api/agents/0/projects/{id}/runtime on 2026-12-20; the synced commit equals the repository main HEAD (d694959, merge of PR #21)"
+          "evidence": "Arcane GET /api/agents/0/projects/{id}/runtime on 2026-12-20; the synced commit d694959 was the repository main HEAD at that read (merge of PR #21). Later the same day the owner-ordered bind→volume migration recreated the container on the volume with the canonical compose (PR #22, merged c89178b) and the snapshot endpoint (PR #23, merged 47db2ff) went live — see operations.backup"
         },
         "note": "prod is built from source at deploy time (project-scoped image brick-tracker:latest) and publishes host port 5000; the Arcane environment holds the OpenBao bootstrap pair plus structural values and, unlike santa, still carries legacy secret-bearing values as the documented rollback path — see identity.openbao; no secret value is copied into this manifest"
       },
@@ -505,45 +506,197 @@
       ]
     },
     "backup": {
-      "status": "gap",
-      "note": "no Brick backup exists in zerobyte today (verified read-only on 2026-12-20 against a copy of the zerobyte database); prod data is a bind mount under the Arcane project directory, which zerobyte does not mount, and no Brick repository, volume, schedule or task exists — the app's ops-data runbook documents a manual cold-copy procedure, which is a procedure, not scheduled coverage",
+      "status": "current",
+      "note": "applied and live (2026-12-20): prod data moved to the external named volume brick-tracker_brick-tracker-data by the owner-ordered bind→volume migration (checksum-verified copy, integrity ok, row counts identical, healthz 200, old bind dir quarantined); the snapshot endpoint is verified live (no auth 401, wrong token 403, staged token 200); zerobyte repository brick-in-pi, volume Brick (read-only /brick-data) and job Q7JB_7F3 brick-backup-to-pi are live (cron 40 03 * * * Europe/Paris, keepLast 10); two manual runs succeeded — snapshot c4604f20 carries exactly [/brick-data/brick-snapshot.db, /brick-data/uploads], the live brick.db/-wal/-shm provably absent; the scratch restore rehearsal passed; Discord warning/failure alerting is assigned to schedule 9. Still open (owner actions, not coverage gaps): the zerobyte API key revocation plus KV/grant cleanup; the 26-hour freshness probe is deferred by owner decision; preprod stays disposable; no production restore has run — future restores require owner order",
       "evidence": [
         {
           "repository": "nyancol/Brick-Master-Tracker",
           "path": ".agents/skills/ops-data/SKILL.md",
-          "note": "the manual stop/copy/start procedure and restore runbook; documented, not automated coverage"
+          "note": "the app's backup/restore runbook (ops-data skill): the snapshot method and the ordered restore sequence — referenced, not embedded"
+        },
+        {
+          "repository": "nyancol/selfhosted-deployments",
+          "path": "brick-tracker/MIGRATION.md",
+          "note": "the bind→volume migration runbook of record, status EXECUTED (2026-12-20 ~18:26–18:34 CET on explicit owner order, item 59)"
         },
         {
           "repository": "nyancol/selfhosted-deployments",
           "path": "Backups/compose.yaml",
-          "note": "the zerobyte deployment on origin/main; no brick data path is mounted into it"
-        }
-      ],
-      "detail": [
-        {
-          "name": "zerobyte coverage",
-          "status": "gap",
-          "note": "exact inventory from a fresh consistent read-only database copy on 2026-12-20: repositories are LGTM in Pi, immich-in-pi, places-in-pi, pocketid-in-pi and vaultwarden-in-pi (all healthy); schedules are immich-to-pi, lgtm-backup-to-pi, places-backup-to-pi, pocket-id-to-pi and vaultwarden-backup-to-pi (all enabled, last status success); mounted volumes are Caddy, Immich, LGTM, Places, Pocket-ID and VaultWarden — Caddy is volume-only, with no repository and no schedule. There is no Brick repository, volume, schedule or task history (1566 task rows scanned, none for Brick), and the bind-mounted prod data path is not mounted into the zerobyte container (no API key needed)"
+          "note": "the zerobyte deployment: the running zerobyte container mounts the Brick volume read-only at /brick-data (verified live)"
         },
         {
-          "name": "manual cold copies",
+          "repository": "nyancol/selfhosted-deployments",
+          "path": "ReverseProxy/Caddyfile",
+          "note": "the public-path block: exact-path 404 for /api/v1/backup/snapshot on both brick public sites (selfhosted-deployments PR #22, merged 8dac20b, 2026-12-20)"
+        }
+      ],
+      "coverage": [
+        {
+          "name": "prod consistent snapshot",
+          "status": "current",
+          "store": "/brick-data/brick-snapshot.db on the external named volume brick-tracker_brick-tracker-data (mounted rw at /app/data in the prod brick-tracker container, read-only at /brick-data in the zerobyte container; SQLite in WAL mode)",
+          "include": [
+            "/brick-snapshot.db"
+          ],
+          "disposable": false,
+          "note": "produced by the app's snapshot endpoint (better-sqlite3 online db.backup() to DATA_PATH/brick-snapshot.db, fsync + readonly integrity_check + atomic rename); two manual runs succeeded and restic snapshot c4604f20 carries exactly [/brick-data/brick-snapshot.db, /brick-data/uploads] — 4 files, 10,918,243 bytes — with the live brick.db/-wal/-shm provably absent; status current per the coordinator's 2026-12-20 evidence review",
+          "evidence": [
+            {
+              "repository": "nyancol/selfhosted-deployments",
+              "path": "brick-tracker/MIGRATION.md",
+              "note": "the fresh-snapshot read 2026-12-20: two manual zerobyte runs succeeded (task 01a29497-158d-77a6-a4cf-7a4388827da5 and one more) and restic snapshot c4604f20 holds the full include set"
+            }
+          ]
+        },
+        {
+          "name": "prod uploads media",
+          "status": "current",
+          "store": "/brick-data/uploads on the external named volume brick-tracker_brick-tracker-data (uploads directory next to the database)",
+          "include": [
+            "/uploads"
+          ],
+          "disposable": false,
+          "note": "app-written upload media referenced by the database; snapshot c4604f20 carries the three uploads files alongside brick-snapshot.db (4 files total), confirming the include set end to end; status current per the coordinator's 2026-12-20 evidence review",
+          "evidence": [
+            {
+              "repository": "nyancol/selfhosted-deployments",
+              "path": "brick-tracker/MIGRATION.md",
+              "note": "the fresh-snapshot read 2026-12-20: snapshot c4604f20 holds exactly [/brick-data/brick-snapshot.db, /brick-data/uploads] — the uploads files ride along with the snapshot"
+            }
+          ]
+        },
+        {
+          "name": "OpenBao KV brick sub-secrets",
           "status": "gap",
-          "note": "ad-hoc snapshot directories from 2026-12-04 exist next to the prod bind mount; they are manual copies with no schedule, no freshness guarantee and no verified restore — not backup coverage"
+          "store": "OpenBao KV v2 mount secret under brick/{dev,preprod,prod}",
+          "disposable": false,
+          "note": "not covered by zerobyte today (no OpenBao volume exists in the backup inventory): platform-level coverage is an owner decision, not brick's; the brick-specific recovery is a re-import from the source systems via import-secrets.sh"
+        },
+        {
+          "name": "preprod volume",
+          "status": "gap",
+          "store": "docker volume brick-tracker-preprod-data (compose project brick-preprod), evicted with the preview slot",
+          "disposable": true,
+          "note": "disposable by design (fresh per preview) and not backed up by design; never a restore source or target for prod"
+        },
+        {
+          "name": "dev database",
+          "status": "gap",
+          "store": "the checkout itself (DATA_PATH=./brick-tracker-data with DB_PATH=./brick-tracker-data/brick.db and uploads under ./brick-tracker-data/uploads, gitignored)",
+          "disposable": true,
+          "note": "disposable by design; rebuilt by the dev launcher and migrations; never a restore source or target for prod"
+        }
+      ],
+      "schedule": {
+        "status": "current",
+        "name": "brick-backup-to-pi",
+        "cron": "40 03 * * *",
+        "timezone": "Europe/Paris",
+        "note": "read live: job Q7JB_7F3 (id 9, brick-backup-to-pi) enabled with cron 40 03 * * * Europe/Paris, includePaths [/brick-snapshot.db, /uploads] and the live brick.db/-wal/-shm excluded, pre-backup webhook with bearer auth; created 2026-12-20 via the zerobyte API with the owner-directed existing key (secret/tooling/zerobyte-admin); status current per the coordinator's 2026-12-20 evidence review",
+        "evidence": [
+          {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "brick-tracker/MIGRATION.md",
+            "note": "the live-scheduler read 2026-12-20: job Q7JB_7F3 (id 9, brick-backup-to-pi) enabled with cron 40 03 * * * Europe/Paris verified in zerobyte"
+          }
+        ]
+      },
+      "retention": {
+        "status": "current",
+        "policy": "keep last 10 (keepLast 10)",
+        "retries": "maxRetries 2, retryDelay 15 — read from the live brick job Q7JB_7F3",
+        "note": "read live on job Q7JB_7F3 (brick-backup-to-pi) on 2026-12-20: retentionPolicy keepLast 10 with maxRetries 2/retryDelay 15 — the platform standard, matching all live schedules; status current per the coordinator's 2026-12-20 evidence review",
+        "evidence": [
+          {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "brick-tracker/MIGRATION.md",
+            "note": "the live-scheduler read 2026-12-20: job Q7JB_7F3 retentionPolicy keepLast 10 with maxRetries 2/retryDelay 15 verified in zerobyte"
+          }
+        ]
+      },
+      "restore": {
+        "status": "current",
+        "runbook": {
+          "repository": "nyancol/Brick-Master-Tracker",
+          "path": ".agents/skills/ops-data/SKILL.md"
+        },
+        "procedure": "stop brick-tracker; quarantine the old data (move brick.db plus the old brick.db-wal and brick.db-shm — an old WAL left in place can replay into the restored snapshot); place the restored brick-snapshot.db at the database path; PRAGMA integrity_check through a read-only handle before starting anything; start the container and require healthz 200 with status ok; rehearsal first, yearly after; brick-tracker-preprod-data and the dev checkout are never restore sources or targets for prod; restores run only on explicit owner order",
+        "rehearsed": true,
+        "note": "scratch rehearsal passed 2026-12-20 via zerobyte's restore API (repository h9hrBb4x, snapshot c4604f20) into an isolated scratch dir under /var/lib/zerobyte/restic/brick-rehearsal — never the prod volume: restored tree exactly brick-snapshot.db + 3 uploads files, PRAGMA integrity_check ok, row counts identical to prod, scratch resources removed; no production restore has run and future restores still require explicit owner order; status current per the coordinator's 2026-12-20 evidence review",
+        "evidence": [
+          {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "brick-tracker/MIGRATION.md",
+            "note": "the 2026-12-20 scratch restore rehearsal record: restored tree exactly brick-snapshot.db + 3 uploads files, integrity_check ok, row counts identical on all 8 tables, scratch resources removed"
+          }
+        ]
+      },
+      "detail": [
+        {
+          "name": "placement",
+          "status": "current",
+          "reference": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "brick-tracker/MIGRATION.md"
+          },
+          "note": "prod data lives on the external named volume brick-tracker_brick-tracker-data mounted at /app/data (covers brick.db WAL-mode DB plus uploads/); the one-time bind→volume migration was executed 2026-12-20 ~18:26–18:34 CET on explicit owner order (item 59): checksum-verified copy, PRAGMA integrity_check ok, identical row counts on all 8 tables, container recreated on the volume, healthz 200, old bind dir quarantined in place; canonical compose: nyancol/Brick-Master-Tracker compose.yaml (PR #22, merged c89178b) — the selfhosted-deployments compose mirror was removed per the owner's ruling (each app repo owns its compose, santa/places pattern); migration runbook of record: selfhosted-deployments brick-tracker/MIGRATION.md (status EXECUTED)"
+        },
+        {
+          "name": "consistency method",
+          "status": "current",
+          "reference": {
+            "repository": "nyancol/Brick-Master-Tracker",
+            "path": ".agents/skills/ops-data/SKILL.md"
+          },
+          "note": "the app-consistent snapshot endpoint is live (Brick-Master-Tracker PR #23, merged 47db2ff): internal-only POST /api/v1/backup/snapshot, static bearer BACKUP_HOOK_TOKEN from OpenBao secret/brick/prod/backup (field hook_secret), better-sqlite3 online db.backup() to DATA_PATH/brick-snapshot.db with fsync + readonly integrity_check + atomic rename, 120s internal stall guard, fail-closed 404 when unset; verified live 2026-12-20 ~18:52 CET: no auth 401, wrong token 403, staged token 200 (status ok, integrity ok, bytes 73728, durationMs 9ms); status current per the coordinator's 2026-12-20 evidence review"
+        },
+        {
+          "name": "public-path block (deployments PR #22)",
+          "status": "current",
+          "reference": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "ReverseProxy/Caddyfile"
+          },
+          "note": "Caddy exact-path 404 block for /api/v1/backup/snapshot live on both brick public sites (:8090 prod brique.patates.club, :8089 preprod brique-dev.patates.club) since ~18:20 CET 2026-12-20 (selfhosted-deployments PR #22, merged 8dac20b); verified: the public hook path and its ?x=1 variant return 404 with zero bytes while carrying the staged bearer token — blocked before auth — and other paths still proxy"
+        },
+        {
+          "name": "zerobyte coverage",
+          "status": "current",
+          "note": "post-rollout inventory (2026-12-20): repository brick-in-pi (rest backend, path brick, healthy, restic-init at apply), volume Brick (/brick-data, read-only mount, mounted) and job Q7JB_7F3 (id 9, name brick-backup-to-pi): cron 40 03 * * * Europe/Paris, retentionPolicy keepLast 10, includePaths [/brick-snapshot.db, /uploads], excludePatterns [/brick.db, /brick.db-wal, /brick.db-shm], maxRetries 2, retryDelay 15, pre-backup webhook POST http://brick-tracker:5000/api/v1/backup/snapshot with Authorization Bearer header; the job was created via the zerobyte API with the owner-directed existing key (secret/tooling/zerobyte-admin) — that key's revocation is pending owner action (one revocation will cover santa and brick)"
+        },
+        {
+          "name": "first snapshot evidence",
+          "status": "current",
+          "note": "two manual runs succeeded (task 01a29497-158d-77a6-a4cf-7a4388827da5 and one more); restic snapshot c4604f20 is recorded with paths exactly [/brick-data/brick-snapshot.db, /brick-data/uploads] — 4 files, 10,918,243 bytes — and the live brick.db/-wal/-shm are provably absent from the snapshot; status current per the coordinator's 2026-12-20 evidence review"
+        },
+        {
+          "name": "notification alerting",
+          "status": "current",
+          "note": "Discord destination id 1 is assigned to schedule 9 (notifyOnStart=false, notifyOnSuccess=false — start/success intentionally silent, notifyOnWarning=true, notifyOnFailure=true — the santa pattern); read-back verified, destination healthy"
         },
         {
           "name": "restore runbook",
-          "status": "planned",
-          "note": "the stop/restore/start/integrity-check sequence with a rehearsal-first policy is documented in the ops-data skill but has never been verified against a real Brick snapshot because no scheduled backup exists"
+          "status": "current",
+          "reference": {
+            "repository": "nyancol/Brick-Master-Tracker",
+            "path": ".agents/skills/ops-data/SKILL.md"
+          },
+          "note": "the stop/quarantine/place/integrity-check/start sequence with a rehearsal-first policy is documented in the app's ops-data skill; the scratch rehearsal against real snapshot c4604f20 passed (see restore); no production restore has run and future restores still require explicit owner order"
         },
         {
-          "name": "prod bind-mount backup",
+          "name": "freshness probe",
           "status": "gap",
-          "note": "to be created: mount the prod data directory read-only into zerobyte (or move prod to a named volume first), add a restic repository and a nightly schedule, then verify a fresh snapshot before flipping this to current; a bind mount under the Arcane project directory also means a repo-side clean could destroy prod data — owner decision on placement"
+          "note": "the separate 26-hour backup-freshness probe is deferred by the owner (same as santa): job outcome alerting exists (see notification alerting) but no freshness probe runs — a deferred gap by owner decision, not approved or planned implementation"
         },
         {
           "name": "preprod and dev data",
           "status": "gap",
           "note": "not backed up (disposable by design); the preprod named volume and the dev checkout data must never be a restore source or target for prod"
+        },
+        {
+          "name": "credential cleanup",
+          "status": "gap",
+          "note": "the zerobyte API key revocation plus KV/grant cleanup is pending owner action (one revocation will cover santa and brick): cleanup of the rollout credential, not a backup-coverage gap — coverage is current"
         }
       ]
     },
@@ -611,13 +764,13 @@
         "label": "application repository",
         "location": "nyancol/Brick-Master-Tracker",
         "ref": "d694959a8f235868409a44de6137285db44afac8",
-        "detail": "main HEAD at verification: compose files, Dockerfile, prod entrypoint, dev launcher, workflows, ops skills, .env.example, server telemetry module"
+        "detail": "main HEAD at verification: compose files, Dockerfile, prod entrypoint, dev launcher, workflows, ops skills, .env.example, server telemetry module; later the same day main gained the canonical compose (PR #22, merged c89178b) and the snapshot endpoint (PR #23, merged 47db2ff) — see the merge-records source"
       },
       {
         "kind": "repo",
         "label": "deployment desired state",
         "location": "nyancol/selfhosted-deployments",
-        "detail": "OpenBao/openbao/apps/brick (policies, AppRoles, JWT role, import mapping, bootstrap), ReverseProxy/Caddyfile, Backups, Lgtm (origin/main, head 462863c)"
+        "detail": "OpenBao/openbao/apps/brick (policies, AppRoles, JWT role, import mapping, bootstrap), ReverseProxy/Caddyfile (origin/main carries the public-path 404 block for the brick hook path, PR #22 merged 8dac20b), Backups (the Brick volume mounted read-only; the app compose mirror was removed — each app repo owns its compose), Lgtm (origin/main, head 462863c)"
       },
       {
         "kind": "api",
@@ -640,8 +793,44 @@
       {
         "kind": "live_config",
         "label": "zerobyte backup inventory",
-        "location": "/var/lib/zerobyte/data/zerobyte.db (fresh consistent read-only copy via docker cp)",
-        "detail": "repositories: LGTM in Pi, immich-in-pi, places-in-pi, pocketid-in-pi, vaultwarden-in-pi (all healthy); schedules: immich-to-pi, lgtm-backup-to-pi, places-backup-to-pi, pocket-id-to-pi, vaultwarden-backup-to-pi (all enabled, last status success); mounted volumes: Caddy, Immich, LGTM, Places, Pocket-ID, VaultWarden (Caddy is volume-only — no repository, no schedule); no Brick repository, volume, schedule or task exists and the Brick bind-mounted data path is not mounted into the container"
+        "location": "/var/lib/zerobyte/data/zerobyte.db (fresh consistent read-only copies via docker cp)",
+        "detail": "pre-rollout reads 2026-12-20: repositories LGTM in Pi, immich-in-pi, places-in-pi, pocketid-in-pi, vaultwarden-in-pi (all healthy), volumes Caddy/Immich/LGTM/Places/Pocket-ID/VaultWarden — no Brick repository, volume, schedule or task and no brick path mounted; post-rollout re-read the same day: repository brick-in-pi (rest backend, path brick, healthy), volume Brick (/brick-data, read-only, mounted) and the enabled job Q7JB_7F3 exist"
+      },
+      {
+        "kind": "api",
+        "label": "GitHub merge records",
+        "location": "github.com (read-only)",
+        "detail": "Brick-Master-Tracker PR #22 (canonical compose) merged as c89178b and PR #23 (snapshot endpoint) merged as 47db2ff on 2026-12-20; selfhosted-deployments PR #22 (public-path 404 block) merged as 8dac20b; read-only, no merges performed"
+      },
+      {
+        "kind": "endpoint",
+        "label": "snapshot endpoint auth probes",
+        "location": "internal (the brick-tracker prod container network)",
+        "detail": "probes 2026-12-20 ~18:52 CET against POST /api/v1/backup/snapshot: no auth 401, wrong token 403, staged token 200 with status ok, integrity ok, bytes 73728, durationMs 9ms — the endpoint is enabled and fail-closed"
+      },
+      {
+        "kind": "endpoint",
+        "label": "public hook-path probes after the block",
+        "location": "https://brique.patates.club, https://brique-dev.patates.club",
+        "detail": "probes 2026-12-20: both public brick sites (:8090 prod, :8089 preprod) return 404 with zero bytes for /api/v1/backup/snapshot and its ?x=1 variant even with the staged bearer token attached (blocked before auth); other paths still proxy"
+      },
+      {
+        "kind": "live_config",
+        "label": "zerobyte job, task and snapshot evidence",
+        "location": "zerobyte (read-only reads) on the homelab host",
+        "detail": "job Q7JB_7F3 (id 9, brick-backup-to-pi) enabled — cron 40 03 * * * Europe/Paris, keepLast 10, includePaths [/brick-snapshot.db, /uploads], excludePatterns [/brick.db, /brick.db-wal, /brick.db-shm], maxRetries 2/retryDelay 15, pre-backup webhook http://brick-tracker:5000/api/v1/backup/snapshot with bearer auth; two manual runs succeeded (task 01a29497-158d-77a6-a4cf-7a4388827da5 and one more) — snapshot c4604f20, paths exactly [/brick-data/brick-snapshot.db, /brick-data/uploads], 4 files, 10,918,243 bytes"
+      },
+      {
+        "kind": "live_config",
+        "label": "scratch restore rehearsal evidence",
+        "location": "zerobyte restore API (read-only reads) on the homelab host",
+        "detail": "restore rehearsal passed: POST /api/v1/repositories/h9hrBb4x/restore with snapshot c4604f20 into an isolated scratch dir under /var/lib/zerobyte/restic/brick-rehearsal (never the prod volume) — restored tree exactly brick-snapshot.db + 3 uploads files, PRAGMA integrity_check ok, row counts identical to prod on all 8 tables, scratch resources removed afterwards"
+      },
+      {
+        "kind": "live_config",
+        "label": "zerobyte notification routing evidence",
+        "location": "zerobyte (read-only reads) on the homelab host",
+        "detail": "Discord destination id 1 assigned to schedule 9 with notifyOnStart=false, notifyOnSuccess=false, notifyOnWarning=true, notifyOnFailure=true (the santa pattern); read back verified and the destination healthy"
       },
       {
         "kind": "endpoint",
@@ -659,7 +848,7 @@
         "kind": "live_config",
         "label": "Arcane runtime environment structure",
         "location": "arcane.patates.club",
-        "detail": "the prod service environment carries structural values, the OpenBao bootstrap pair and the legacy rollback values (see identity); bind-mount source and network attachments observed in the service config; no secret values were copied into this manifest"
+        "detail": "the prod service environment carries structural values, the OpenBao bootstrap pair and the legacy rollback values (see identity); the volume mount (after the bind→volume migration) and network attachments observed in the service config; no secret values were copied into this manifest"
       },
       {
         "kind": "doc",

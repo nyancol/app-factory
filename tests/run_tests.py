@@ -504,6 +504,114 @@ class ValidatorTests(unittest.TestCase):
         validator.semantic_checks(santa, errors)
         self.assertEqual(errors, [])
 
+    def test_brick_backup_invariants_and_current_rollout(self):
+        """Brick's backup block records the 2026-12-20 rollout as current: the
+        owner-ordered bind→volume migration (placement), the live snapshot
+        endpoint (PR #23), zerobyte repository brick-in-pi / volume Brick /
+        job Q7JB_7F3, restic snapshot c4604f20 with the app-consistent include
+        set, the passed scratch restore rehearsal and the Discord
+        warning/failure assignment — while the API-key cleanup stays pending,
+        the freshness probe stays deferred and preprod/dev stay disposable.
+        Every current claim carries its evidence references."""
+        brick = json.loads(BRICK_MANIFEST.read_text())
+        backup = brick["operations"]["backup"]
+        self.assertEqual(backup["status"], "current")
+        self.assertTrue(backup.get("note"))
+        names = [d["name"] for d in backup["detail"]]
+        self.assertEqual(len(names), len(set(names)), f"duplicated detail names: {names}")
+        self.assertIn("Q7JB_7F3", backup["note"])
+        self.assertIn("c4604f20", backup["note"])
+        self.assertIn("Still open (owner actions, not coverage gaps)", backup["note"])
+        self.assertIn("no production restore has run", backup["note"])
+        # every must-preserve store is recorded, with the app-consistent
+        # snapshot set (not a live WAL file copy) and disposable flags
+        coverage = {item["name"]: item for item in backup["coverage"]}
+        db_item = coverage["prod consistent snapshot"]
+        self.assertEqual(db_item["status"], "current")
+        self.assertEqual(db_item["include"], ["/brick-snapshot.db"])
+        self.assertFalse(db_item["disposable"])
+        self.assertIn("integrity_check", db_item["note"])
+        self.assertTrue(db_item.get("evidence"))
+        self.assertEqual(coverage["prod uploads media"]["status"], "current")
+        self.assertEqual(coverage["prod uploads media"]["include"], ["/uploads"])
+        self.assertFalse(coverage["prod uploads media"]["disposable"])
+        self.assertFalse(coverage["OpenBao KV brick sub-secrets"]["disposable"])
+        self.assertEqual(coverage["OpenBao KV brick sub-secrets"]["status"], "gap")
+        self.assertTrue(coverage["preprod volume"]["disposable"])
+        self.assertEqual(coverage["preprod volume"]["status"], "gap")
+        self.assertTrue(coverage["dev database"]["disposable"])
+        self.assertEqual(coverage["dev database"]["status"], "gap")
+        for item in backup["coverage"]:
+            if item["status"] == "gap":
+                self.assertTrue(item.get("note"), f"gap coverage {item['name']!r} needs a note")
+        # schedule, retention and restore are recorded as current with the
+        # coordinator-reviewed evidence
+        schedule = backup["schedule"]
+        self.assertEqual(schedule["status"], "current")
+        self.assertEqual(schedule["name"], "brick-backup-to-pi")
+        self.assertEqual(schedule["cron"], "40 03 * * *")
+        self.assertEqual(schedule["timezone"], "Europe/Paris")
+        self.assertTrue(schedule.get("evidence"))
+        self.assertEqual(backup["retention"]["status"], "current")
+        self.assertIn("keepLast 10", backup["retention"]["policy"])
+        self.assertIn("maxRetries 2", backup["retention"]["retries"])
+        self.assertIn("Q7JB_7F3", backup["retention"]["retries"])
+        self.assertTrue(backup["retention"].get("evidence"))
+        restore = backup["restore"]
+        self.assertEqual(restore["status"], "current")
+        self.assertTrue(restore["rehearsed"])
+        self.assertTrue(restore.get("runbook"))
+        self.assertTrue(restore.get("evidence"))
+        self.assertIn("c4604f20", restore["note"])
+        self.assertIn("scratch rehearsal passed", restore["note"])
+        self.assertIn("no production restore has run", restore["note"])
+        # detail items: placement, consistency method, public-path block,
+        # zerobyte coverage, first snapshot evidence, alerting and the
+        # honest still-open gaps
+        detail = {d["name"]: d for d in backup["detail"]}
+        placement = detail["placement"]
+        self.assertEqual(placement["status"], "current")
+        self.assertIn("brick-tracker_brick-tracker-data", placement["note"])
+        self.assertIn("18:26–18:34 CET", placement["note"])
+        self.assertIn("PRAGMA integrity_check ok", placement["note"])
+        self.assertIn("PR #22, merged c89178b", placement["note"])
+        self.assertIn("brick-tracker/MIGRATION.md", placement["note"])
+        consistency = detail["consistency method"]
+        self.assertEqual(consistency["status"], "current")
+        self.assertIn("PR #23, merged 47db2ff", consistency["note"])
+        self.assertIn("secret/brick/prod/backup", consistency["note"])
+        self.assertIn("fail-closed 404 when unset", consistency["note"])
+        self.assertIn("bytes 73728", consistency["note"])
+        public_block = detail["public-path block (deployments PR #22)"]
+        self.assertEqual(public_block["status"], "current")
+        self.assertIn("8dac20b", public_block["note"])
+        self.assertIn(":8090", public_block["note"])
+        self.assertIn(":8089", public_block["note"])
+        zerobyte = detail["zerobyte coverage"]
+        self.assertEqual(zerobyte["status"], "current")
+        self.assertIn("excludePatterns [/brick.db, /brick.db-wal, /brick.db-shm]", zerobyte["note"])
+        self.assertIn("http://brick-tracker:5000/api/v1/backup/snapshot", zerobyte["note"])
+        self.assertEqual(detail["first snapshot evidence"]["status"], "current")
+        self.assertIn("01a29497-158d-77a6-a4cf-7a4388827da5", detail["first snapshot evidence"]["note"])
+        alerting = detail["notification alerting"]
+        self.assertEqual(alerting["status"], "current")
+        self.assertIn("schedule 9", alerting["note"])
+        self.assertIn("notifyOnWarning=true, notifyOnFailure=true", alerting["note"])
+        self.assertIn("notifyOnSuccess=false", alerting["note"])
+        # the still-open items stay open exactly as decided: the freshness
+        # probe (deferred), preprod/dev (disposable) and the credential
+        # cleanup (owner action, not a coverage gap)
+        self.assertEqual(detail["freshness probe"]["status"], "gap")
+        self.assertIn("deferred by the owner", detail["freshness probe"]["note"])
+        self.assertEqual(detail["credential cleanup"]["status"], "gap")
+        self.assertIn("pending owner action", detail["credential cleanup"]["note"])
+        self.assertIn("not a backup-coverage gap", detail["credential cleanup"]["note"])
+        self.assertEqual(detail["preprod and dev data"]["status"], "gap")
+        # the honest state satisfies every evidence rule the validator applies
+        errors = []
+        validator.semantic_checks(brick, errors)
+        self.assertEqual(errors, [])
+
     def test_backup_current_claims_require_evidence(self):
         """The evidence invariants: a 'current' schedule needs its verified
         cron AND name, a 'current' retention its verified policy, a 'current'
