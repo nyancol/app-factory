@@ -348,7 +348,7 @@
           "kind": "sqlite",
           "container_path": "/data/app.db",
           "volume": "places-data",
-          "note": "named volume of the compose project places (docker volume places_places-data, observed in the Arcane service config and mounted read-only into zerobyte as /places-data); SQLite in WAL mode with migrations applied at container start (schema in src/db); the app.db plus -wal/-shm files are backed up as one crash-consistent set (see operations.backup)"
+          "note": "named volume of the compose project places (docker volume places_places-data, observed in the Arcane service config and mounted read-only into zerobyte as /places-data); SQLite in WAL mode with migrations applied at container start (schema in src/db); the live app.db/-wal/-shm set is never copied directly — the app writes the app-consistent /data/app-snapshot.db on webhook demand and zerobyte snapshots exactly that artifact (see operations.backup)"
         },
         "runtime": {
           "observed_status": "running",
@@ -555,54 +555,194 @@
     },
     "backup": {
       "status": "current",
-      "note": "Places is the positive backup case: an enabled zerobyte schedule snapshots the prod SQLite volume nightly to a Pi-side rest repository, and the newest snapshot was verified fresh on the verification date — santa's rollout was applied and brick's went live too (both 2026-12-20); the nuance lives in the detail items (failure streak, unverified restore)",
+      "note": "applied and live (2026-12-20): Places followed the santa/brick backup pattern end to end (owner item 65). The app-consistent snapshot endpoint is verified live (no auth 401, wrong token 403, staged token 200); zerobyte repository places-in-pi, volume Places (read-only /places-data) and schedule id 5 places-backup-to-pi are live (cron 15 03 * * * Europe/Paris kept per owner decision, keepLast 10, pre-backup webhook to http://places:5173); the manual run succeeded — restic snapshot 2332a26e carries exactly /places-data/app-snapshot.db, the live app.db/-wal/-shm provably absent; the scratch restore rehearsal passed; Discord warning/failure alerting is assigned to schedule 5. Still open: the schedule-reliability gap (owner keeps it out of scope; the 2026-12-20 Pi rest-server outage showed the shared rest endpoint risks all 8 schedules), the rollout API key's revocation (pending owner action), and preprod/dev stay disposable by design; no production restore has run — future restores require owner order",
       "evidence": [
+        {
+          "repository": "nyancol/app-factory",
+          "path": "docs/backup-procedure.md",
+          "note": "the reusable procedure this block instantiates; app-factory owns the template and this manifest record"
+        },
         {
           "repository": "nyancol/1001-restaurants",
           "path": ".agents/skills/ops-data/SKILL.md",
-          "note": "the freshness rule (newest snapshot under 26 hours, must contain the database plus WAL files) and the restore runbook; the skill also documents the sweep procedure whose M2M client could not be identified (see prod identity providers)"
-        },
-        {
-          "repository": "nyancol/selfhosted-deployments",
-          "path": "Backups/compose.yaml",
-          "note": "the zerobyte deployment on origin/main: the places_places-data volume is mounted read-only at /places-data (zerobyte never writes prod data)"
+          "note": "the app's backup/restore runbook: the two-layer model, the snapshot method and the ordered restore sequence (updated by PR #78); the skill also documents the sweep procedure whose M2M client could not be identified (see prod identity providers)"
         },
         {
           "repository": "nyancol/selfhosted-deployments",
           "path": "Backups/PROVISIONING.md",
-          "note": "why the production provisioning scope stayed LGTM-only before santa's owner-approved apply of 2026-12-20 (the santa entries are now applied — zerobyte container recreated 10:55:10Z) and why the live Places values must never be guessed (the REST path is places, not places-data)"
+          "note": "the Places section: the item-65 decisions (keep 03:15, include only the snapshot artifact, the webhook origin and the update channel) and the owner gates the rollout executed; the REST path is places, never places-data"
+        },
+        {
+          "repository": "nyancol/selfhosted-deployments",
+          "path": "Backups/compose.yaml",
+          "note": "the zerobyte deployment: places_places-data is mounted read-only at /places-data (zerobyte never writes prod data) and WEBHOOK_ALLOWED_ORIGINS carries http://places:5173 (applied live by the owner-approved redeploy of 2026-12-20)"
+        },
+        {
+          "repository": "nyancol/selfhosted-deployments",
+          "path": "ReverseProxy/Caddyfile",
+          "note": "the public-path block: exact-path 404 for /api/v1/backup/snapshot on both places public sites (selfhosted-deployments PR #24, merged 7844dc877619f7362965f118fda0a98a8f4b5ef7, 2026-12-20)"
         }
       ],
+      "coverage": [
+        {
+          "name": "prod consistent snapshot",
+          "status": "current",
+          "store": "/places-data/app-snapshot.db on the external named volume places_places-data (mounted rw at /data in the prod places container, read-only at /places-data in the zerobyte container; SQLite in WAL mode)",
+          "include": [
+            "/app-snapshot.db"
+          ],
+          "disposable": false,
+          "note": "produced by the app's snapshot endpoint (better-sqlite3 online db.backup() to /data/app-snapshot.db, fsync + readonly integrity_check + atomic rename); restic snapshot 2332a26e (2026-12-20T21:11+01:00) carries exactly /places-data/app-snapshot.db — 1,253,376 bytes — with the live app.db/-wal/-shm provably absent; places has no media/uploads content, so the snapshot file covers the whole dataset",
+          "evidence": [
+            {
+              "repository": "nyancol/selfhosted-deployments",
+              "path": "Backups/PROVISIONING.md",
+              "note": "the include-set contract (the snapshot artifact alone — places has no media/uploads) and the item-65 record; the executed rollout was verified live 2026-12-20 (see verification.sources)"
+            }
+          ]
+        },
+        {
+          "name": "OpenBao KV places sub-secrets",
+          "status": "gap",
+          "store": "OpenBao KV v2 mount secret under places/{dev,preprod,prod}",
+          "disposable": false,
+          "note": "not covered by zerobyte today (no OpenBao volume exists in the backup inventory): platform-level coverage is an owner decision, not places'; the places-specific recovery is a re-import from the source systems via import-secrets.sh"
+        },
+        {
+          "name": "preprod volume",
+          "status": "gap",
+          "store": "docker volume places-preprod-data (compose project places-preprod), evicted with the preview slot",
+          "disposable": true,
+          "note": "disposable by design (fresh per preview) and not backed up by design; never a restore source or target for prod"
+        },
+        {
+          "name": "dev database",
+          "status": "gap",
+          "store": "the checkout itself (DATABASE_PATH=./data/app.db, gitignored; WAL mode with migrations applied at boot)",
+          "disposable": true,
+          "note": "disposable by design; rebuilt by the dev launcher and migrations; never a restore source or target for prod"
+        }
+      ],
+      "schedule": {
+        "status": "current",
+        "name": "places-backup-to-pi",
+        "cron": "15 03 * * *",
+        "timezone": "Europe/Paris",
+        "note": "read live: schedule id 5 (shortId 3aK6wQXS, places-backup-to-pi) enabled with cron 15 03 * * * Europe/Paris — kept per the owner's item-65 decision, NOT realigned to the santa 03:40 slot — includePaths [/app-snapshot.db], the live app.db/-wal/-shm excluded, keepLast 10, maxRetries 2/retryDelay 15, fail-closed pre-backup webhook with bearer auth; updated 2026-12-20 via the zerobyte API with a fresh short-lived key (owner-staged at secret/tooling/zerobyte-admin, revocation pending)",
+        "evidence": [
+          {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "Backups/PROVISIONING.md",
+            "note": "the live-scheduler read 2026-12-20: schedule id 5 places-backup-to-pi updated via the zerobyte API with read-back verification (cron 15 03 * * * Europe/Paris kept)"
+          }
+        ]
+      },
+      "retention": {
+        "status": "current",
+        "policy": "keep last 10 (keepLast 10)",
+        "retries": "maxRetries 2, retryDelay 15 — read from the live places schedule id 5 (3aK6wQXS)",
+        "note": "read live on schedule id 5 (places-backup-to-pi) on 2026-12-20: retentionPolicy keepLast 10 with maxRetries 2/retryDelay 15 — the platform standard, matching all live schedules; status current per the coordinator's evidence review",
+        "evidence": [
+          {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "Backups/PROVISIONING.md",
+            "note": "the live-scheduler read 2026-12-20: schedule id 5 retention keepLast 10 with maxRetries 2/retryDelay 15 verified in zerobyte"
+          }
+        ]
+      },
+      "restore": {
+        "status": "current",
+        "runbook": {
+          "repository": "nyancol/1001-restaurants",
+          "path": ".agents/skills/ops-data/SKILL.md"
+        },
+        "procedure": "stop places; quarantine the old data (move app.db plus the old app.db-wal and app.db-shm — an old WAL left in place can replay into the restored snapshot); place the restored app-snapshot.db at the database path (app.db); PRAGMA integrity_check through a read-only better-sqlite3 handle before starting anything; start the container and require /api/health 200 with status ok and db ok; rehearsal first, yearly after; places-preprod-data and the dev checkout are never restore sources or targets for prod; restores run only on explicit owner order",
+        "rehearsed": true,
+        "note": "scratch rehearsal passed 2026-12-20 against real snapshot 2332a26e via the zerobyte restore API into /var/lib/zerobyte/restic/pr-b — never the prod volume: restored file PRAGMA integrity_check ok, digest identical to the live snapshot artifact (627cb5a9fddc prefix, both 1,253,376 bytes), row counts identical on all 5 tables (__migrations 7, place_tags 1868, places 737, tag_definitions 96, users 5); no production restore has run and future restores still require explicit owner order",
+        "evidence": [
+          {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "Backups/PROVISIONING.md",
+            "note": "the scratch-restore-rehearsal gate (rehearsal-first policy) in the Places section; executed and verified live 2026-12-20 — see verification.sources"
+          }
+        ]
+      },
       "detail": [
+        {
+          "name": "placement",
+          "status": "current",
+          "reference": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "Backups/PROVISIONING.md"
+          },
+          "note": "prod data lives on the external named volume places_places-data mounted rw at /data in the prod places container and read-only at /places-data in the zerobyte container (the read-only compose mount predates the rollout); no migration was needed — places never had the bind-mount problem santa and brick fixed; the backup reads only the app-consistent snapshot artifact (see consistency method)"
+        },
+        {
+          "name": "consistency method",
+          "status": "current",
+          "reference": {
+            "repository": "nyancol/1001-restaurants",
+            "path": ".agents/skills/ops-data/SKILL.md"
+          },
+          "note": "the app-consistent snapshot endpoint is live (1001-restaurants PR #78, merged c07cb527c32ee2add495c7806eaa4fa83d17a1e5): internal-only POST /api/v1/backup/snapshot, fail-closed bearer BACKUP_HOOK_TOKEN from OpenBao secret/places/prod/backup (field hook_secret) with a SHA-256-hashed constant-time compare, better-sqlite3 online db.backup() to /data/app-snapshot.db with fsync + readonly integrity_check + atomic rename, a race-free in-flight guard (409) and a 120s stall guard, 401/403/409/500 failing closed and the route unregistered (404) when the token is unset; verified live 2026-12-20: no-auth 401, wrong token 403, staged token 200 (status ok, integrity ok, bytes 1253376, durationMs 35); status current per the coordinator's evidence review"
+        },
+        {
+          "name": "webhook origin",
+          "status": "current",
+          "note": "the job's pre-backup webhook targets http://places:5173/api/v1/backup/snapshot — verified against the LIVE prod container (docker inspect: PORT=5173, HOST=0.0.0.0, network alias places on caddy_public), not the compose default: the app repo's openspec ops-lifecycle spec and hermes.yaml port_assertion pin the container PORT to the Caddy target and the compose PORT default of 3000 is overridden in prod; zerobyte and places already share caddy_public, and the running zerobyte allowlist gained the origin with the owner-approved Backups redeploy of 2026-12-20 (see management model)"
+        },
+        {
+          "name": "public-path block (deployments PR #24)",
+          "status": "current",
+          "reference": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "ReverseProxy/Caddyfile"
+          },
+          "note": "Caddy exact-path 404 block for /api/v1/backup/snapshot live on both places public sites (:8092 places-staging.patates.club, :8093 places.patates.club) since the owner-approved forceRecreate redeploy of 2026-12-20 (selfhosted-deployments PR #24, merged 7844dc877619f7362965f118fda0a98a8f4b5ef7); verified: the public hook path and its ?x=1 variant return 404 with zero bytes while the endpoint is LIVE — blocked before auth — and other paths still proxy"
+        },
         {
           "name": "zerobyte coverage",
           "status": "current",
-          "note": "exact inventory from a fresh consistent read-only database copy on 2026-12-19T23:43Z: repository places-in-pi (rest backend at http://192.168.1.121:8000, path places, status healthy, UI-managed), volume Places (directory backend at /places-data, UI-managed) and schedule places-backup-to-pi (schedule id 5, enabled, cron 15 03 * * * Europe/Paris, include paths /app.db, /app.db-shm, /app.db-wal — the exact crash-consistent SQLite set — retention keep last 10, up to 2 retries 15 minutes apart); the live values differ from hermes.yaml on three points (REST path places vs the documented places-data, retention keepLast 10 vs the documented 7 daily plus 4 weekly, 03:15 vs the documented ~04:00) — documentation drift for the owning repository"
+          "note": "post-rollout inventory (2026-12-20): repository places-in-pi (rest backend, http://192.168.1.121:8000, path places — never places-data, healthy), volume Places (/places-data, read-only mount, mounted) and schedule id 5 (shortId 3aK6wQXS, name places-backup-to-pi): cron 15 03 * * * Europe/Paris, retentionPolicy keepLast 10, includePaths [/app-snapshot.db], excludePatterns [/app.db, /app.db-wal, /app.db-shm], maxRetries 2, retryDelay 15, pre-backup webhook POST http://places:5173/api/v1/backup/snapshot with Authorization Bearer matching the KV hook secret (verified by read-back); the schedule was updated via the zerobyte API with a fresh short-lived key (owner-staged at secret/tooling/zerobyte-admin) — that key's revocation is pending owner action"
         },
         {
-          "name": "latest snapshot evidence",
+          "name": "first snapshot evidence",
           "status": "current",
-          "note": "the most recent run (2026-12-19T02:15Z) succeeded: restic snapshot c87d8f62 processed exactly 3 files (the include set) and the post-backup forget applied keep last 10; at check time (2026-12-19T23:43Z) the newest snapshot was about 21.5 hours old — inside the 26-hour freshness rule; the next run is scheduled 2026-12-20T02:15Z"
+          "note": "restic snapshot 2332a26e (2026-12-20T21:11+01:00) is recorded with paths exactly [/places-data/app-snapshot.db] — 1,253,376 bytes — and the live app.db/-wal/-shm are provably absent from the snapshot; status current per the coordinator's evidence review"
         },
         {
-          "name": "schedule reliability",
-          "status": "gap",
-          "note": "the recent history is not a green streak: wrong repository password failures on 2026-12-06 through 2026-12-12 (three attempts nightly), a recovery with a good snapshot on 2026-12-13, then generic command failures on 2026-12-14 through 2026-12-18 before the 2026-12-19 success — five of the previous six nights failed; the schedule is enabled and its last status is success, but the recurring failure modes deserve an owner look at the zerobyte agent logs"
-        },
-        {
-          "name": "restore runbook",
-          "status": "planned",
-          "note": "the stop, restore-into-volume, start, integrity-check sequence with a rehearsal-first policy (restore to an empty temp volume and a scratch container before trusting a new repo, yearly after) is documented in the ops-data skill and mirrors hermes.yaml, but no verified restore against a real places snapshot was found — schedule coverage is proven, restore is not yet"
+          "name": "notification alerting",
+          "status": "current",
+          "note": "Discord destination id 1 (healthy) is assigned to schedule 5 (notifyOnStart=false, notifyOnSuccess=false — start/success intentionally silent, notifyOnWarning=true, notifyOnFailure=true — the santa pattern); read-back verified"
         },
         {
           "name": "management model",
           "status": "current",
-          "note": "the Places volume, repository and schedule are UI/API-managed: zerobyte v0.46.0 provisioning files support repositories and volumes only (jobs, schedules and retention are not file-supported), the provisioning file intentionally lists LGTM only, and the existing UI-created resources have no provisioning_id so listing them would insert duplicates — LGTM is declarative while Places remains UI-managed until upstream supports adoption"
+          "note": "the Places volume, repository and schedule stay UI/API-managed: zerobyte v0.46.0 provisioning files support repositories and volumes only (jobs, schedules and retention are not file-supported), the provisioning file intentionally lists LGTM only, and the existing UI-created resources have no provisioning_id so listing them would insert duplicates — LGTM is declarative while Places remains UI-managed until upstream supports adoption; the rollout's only deployment change is the WEBHOOK_ALLOWED_ORIGINS env gaining http://places:5173 — desired state in selfhosted-deployments Backups/compose.yaml, applied live 2026-12-20 by the owner-approved Backups redeploy"
+        },
+        {
+          "name": "restore runbook",
+          "status": "current",
+          "reference": {
+            "repository": "nyancol/1001-restaurants",
+            "path": ".agents/skills/ops-data/SKILL.md"
+          },
+          "note": "the two-layer model and the hardened stop/quarantine/place/integrity-check/start sequence are documented in the app's ops-data skill (updated by PR #78); the scratch rehearsal against real snapshot 2332a26e passed (see restore); no production restore has run and future restores still require explicit owner order; the skill's Layer-2 text still describes the pre-rollout WAL-set include — app-repo documentation drift now that the schedule snapshots the snapshot artifact"
+        },
+        {
+          "name": "schedule reliability",
+          "status": "gap",
+          "note": "the recent history is not a green streak: wrong repository password failures on 2026-12-06 through 2026-12-12 (three attempts nightly), a recovery with a good snapshot on 2026-12-13, then generic command failures on 2026-12-14 through 2026-12-18 before the 2026-12-19 success — five of the previous six nights failed; the owner keeps the reliability work out of scope for this rollout; and on 2026-12-20 the Pi rest-server (192.168.1.121:8000) went down ~20:20Z mid-rehearsal (restic 500s on lock save, port refused while the host pinged) until the owner restarted it ~21:36Z — evidence the single rest endpoint remains a shared reliability risk for all 8 schedules"
         },
         {
           "name": "preprod and dev data",
           "status": "gap",
           "note": "not backed up (disposable by design): the places-preprod-data volume is not mounted into zerobyte (excluded per hermes.yaml) and the dev database lives in the checkout; neither may ever be a restore source or target for prod"
+        },
+        {
+          "name": "credential cleanup",
+          "status": "gap",
+          "note": "revocation of the fresh short-lived zerobyte API key used for the schedule update is pending owner action (owner-staged at secret/tooling/zerobyte-admin): cleanup of the rollout credential, not a backup-coverage gap — coverage is current"
         }
       ]
     },
@@ -665,14 +805,14 @@
         "label": "application repository",
         "location": "nyancol/1001-restaurants",
         "ref": "8aecd29a981eac585df8060af9a56c24fc3e2fcb",
-        "detail": "main HEAD at verification (clean checkout, equal to origin/main and to the Arcane synced commit): compose files, Dockerfile, prod entrypoint, dev launcher skill, workflows, ops skills, .env.sample, telemetry module, feedback module"
+        "detail": "main HEAD at verification (clean checkout, equal to origin/main and to the Arcane synced commit): compose files, Dockerfile, prod entrypoint, dev launcher skill, workflows, ops skills, .env.sample, telemetry module, feedback module; later the same day main gained the app-consistent snapshot endpoint plus the runbook's two-layer model (PR #78, merged c07cb52) — see the merge-records source"
       },
       {
         "kind": "repo",
         "label": "deployment desired state",
         "location": "nyancol/selfhosted-deployments",
         "ref": "462863c (origin/main)",
-        "detail": "read from origin/main (the local checkout was 18 commits behind, so every file was taken from the remote ref): OpenBao/openbao/apps/places (policies, AppRoles, JWT role, import mapping, bootstrap), ReverseProxy/Caddyfile, Backups (compose, provisioning.json, PROVISIONING.md), Lgtm (head 462863c, the Brick-dashboard removal)"
+        "detail": "read from origin/main (the local checkout was 18 commits behind, so every file was taken from the remote ref): OpenBao/openbao/apps/places (policies, AppRoles, JWT role, import mapping, bootstrap), ReverseProxy/Caddyfile (origin/main carries the places public-path 404 block on both sites, PR #24 merged 7844dc8), Backups (compose WEBHOOK_ALLOWED_ORIGINS gains http://places:5173; PROVISIONING.md's Places section records the item-65 decisions), Lgtm (head 462863c, the Brick-dashboard removal)"
       },
       {
         "kind": "api",
@@ -696,7 +836,7 @@
         "kind": "live_config",
         "label": "zerobyte backup inventory",
         "location": "/var/lib/zerobyte/data/zerobyte.db (fresh consistent read-only copy via docker cp, opened read-only)",
-        "detail": "repositories, volumes, schedules (including include paths, retention, retries) and the full task history for the places schedule inspected read-only at 2026-12-19T23:43Z; no API key needed"
+        "detail": "repositories, volumes, schedules (including include paths, retention, retries) and the full task history for the places schedule inspected read-only at 2026-12-19T23:43Z; no API key needed; the post-rollout re-read 2026-12-20 found schedule id 5 updated — includePaths [/app-snapshot.db], excludePatterns [/app.db, /app.db-wal, /app.db-shm], webhook http://places:5173/api/v1/backup/snapshot with bearer auth, maxRetries 2/retryDelay 15 — and restic snapshot 2332a26e holding exactly /places-data/app-snapshot.db"
       },
       {
         "kind": "endpoint",
@@ -715,6 +855,48 @@
         "label": "Arcane runtime environment structure",
         "location": "arcane.patates.club",
         "detail": "the prod service environment carries structural values (node env, port, cookie and proxy flags, the M2M resource, the telemetry triple, the KV mount and prefix) plus the OpenBao bootstrap pair and an empty explicit redirect override — no legacy secret-bearing values; values were read only to establish structure, and no secret value was copied into this manifest"
+      },
+      {
+        "kind": "api",
+        "label": "GitHub merge records",
+        "location": "github.com (read-only)",
+        "detail": "1001-restaurants PR #78 (app-consistent snapshot endpoint plus the ops-data runbook update) merged as c07cb527c32ee2add495c7806eaa4fa83d17a1e5 and selfhosted-deployments PR #24 (places public-path 404 block plus the webhook-origin desired state) merged as 7844dc877619f7362965f118fda0a98a8f4b5ef7, both 2026-12-20; read-only, no merges performed"
+      },
+      {
+        "kind": "endpoint",
+        "label": "snapshot endpoint auth probes",
+        "location": "internal (the places prod container network)",
+        "detail": "probes 2026-12-20 against POST /api/v1/backup/snapshot: no auth 401, wrong token 403, staged token 200 with status ok, integrity ok, bytes 1253376, durationMs 35 — the endpoint is enabled and fail-closed"
+      },
+      {
+        "kind": "endpoint",
+        "label": "public hook-path probes after the block",
+        "location": "https://places.patates.club, https://places-staging.patates.club",
+        "detail": "probes 2026-12-20: both public places sites (:8093 prod, :8092 staging) return 404 with zero bytes for /api/v1/backup/snapshot and its ?x=1 variant even with the staged bearer token attached (blocked before auth, endpoint LIVE); other paths still proxy"
+      },
+      {
+        "kind": "live_config",
+        "label": "prod container inspection (webhook origin)",
+        "location": "docker inspect of the live prod places container",
+        "detail": "the live prod container shows PORT 5173, HOST 0.0.0.0 and network alias places on caddy_public — the webhook origin http://places:5173 verified against the running container, not the compose default (overridden in prod per the app repo's openspec ops-lifecycle spec and hermes.yaml port_assertion)"
+      },
+      {
+        "kind": "live_config",
+        "label": "zerobyte schedule and snapshot evidence",
+        "location": "zerobyte (API update with read-back verification, plus read-only reads) on the homelab host",
+        "detail": "schedule id 5 (shortId 3aK6wQXS, places-backup-to-pi) updated 2026-12-20 via the zerobyte API with a fresh short-lived key (owner-staged at secret/tooling/zerobyte-admin): cron 15 03 * * * Europe/Paris, keepLast 10, includePaths [/app-snapshot.db], excludePatterns [/app.db, /app.db-wal, /app.db-shm], maxRetries 2/retryDelay 15; restic snapshot 2332a26e (2026-12-20T21:11+01:00) paths exactly /places-data/app-snapshot.db, 1,253,376 bytes, live app.db/-wal/-shm absent"
+      },
+      {
+        "kind": "live_config",
+        "label": "scratch restore rehearsal evidence",
+        "location": "zerobyte restore API (read-only reads) on the homelab host",
+        "detail": "restore rehearsal passed 2026-12-20: snapshot 2332a26e restored into /var/lib/zerobyte/restic/pr-b (never the prod volume) — restored file PRAGMA integrity_check ok, digest identical to the live snapshot artifact (627cb5a9fddc prefix, both 1,253,376 bytes), row counts identical on all 5 tables (__migrations 7, place_tags 1868, places 737, tag_definitions 96, users 5); no production restore has run"
+      },
+      {
+        "kind": "live_config",
+        "label": "zerobyte notification routing evidence",
+        "location": "zerobyte (read-only reads) on the homelab host",
+        "detail": "Discord destination id 1 (healthy) assigned to schedule 5 with notifyOnStart=false, notifyOnSuccess=false, notifyOnWarning=true, notifyOnFailure=true (the santa pattern); read-back verified"
       },
       {
         "kind": "doc",

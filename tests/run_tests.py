@@ -612,6 +612,129 @@ class ValidatorTests(unittest.TestCase):
         validator.semantic_checks(brick, errors)
         self.assertEqual(errors, [])
 
+    def test_places_backup_invariants_and_current_rollout(self):
+        """Places' backup block records the 2026-12-20 santa/brick-pattern
+        rollout as current (owner item 65): the live snapshot endpoint
+        (1001-restaurants PR #78), zerobyte repository places-in-pi / volume
+        Places / schedule id 5 places-backup-to-pi (cron 15 03 * * * kept),
+        restic snapshot 2332a26e with the app-consistent include set, the
+        passed scratch restore rehearsal and the Discord warning/failure
+        assignment — while the schedule-reliability gap stays open (updated
+        with the 2026-12-20 Pi rest-server outage), the rollout API key's
+        revocation stays pending and preprod/dev stay disposable. Every
+        current claim carries its evidence references."""
+        places = json.loads(PLACES_MANIFEST.read_text())
+        backup = places["operations"]["backup"]
+        self.assertEqual(backup["status"], "current")
+        self.assertTrue(backup.get("note"))
+        names = [d["name"] for d in backup["detail"]]
+        self.assertEqual(len(names), len(set(names)), f"duplicated detail names: {names}")
+        self.assertIn("2332a26e", backup["note"])
+        self.assertIn("places-backup-to-pi", backup["note"])
+        self.assertIn("Still open:", backup["note"])
+        self.assertIn("no production restore has run", backup["note"])
+        # the prod store is recorded with the app-consistent snapshot set
+        # (not a live WAL file copy) and disposable flags on the gaps
+        coverage = {item["name"]: item for item in backup["coverage"]}
+        db_item = coverage["prod consistent snapshot"]
+        self.assertEqual(db_item["status"], "current")
+        self.assertEqual(db_item["include"], ["/app-snapshot.db"])
+        self.assertFalse(db_item["disposable"])
+        self.assertIn("integrity_check", db_item["note"])
+        self.assertTrue(db_item.get("evidence"))
+        self.assertIn("places_places-data", db_item["store"])
+        self.assertIn("/places-data", db_item["store"])
+        self.assertFalse(coverage["OpenBao KV places sub-secrets"]["disposable"])
+        self.assertEqual(coverage["OpenBao KV places sub-secrets"]["status"], "gap")
+        self.assertTrue(coverage["preprod volume"]["disposable"])
+        self.assertEqual(coverage["preprod volume"]["status"], "gap")
+        self.assertTrue(coverage["dev database"]["disposable"])
+        self.assertEqual(coverage["dev database"]["status"], "gap")
+        for item in backup["coverage"]:
+            if item["status"] == "gap":
+                self.assertTrue(item.get("note"), f"gap coverage {item['name']!r} needs a note")
+        # schedule, retention and restore are recorded as current with the
+        # coordinator-reviewed evidence; the owner kept 03:15 (no 03:40 move)
+        schedule = backup["schedule"]
+        self.assertEqual(schedule["status"], "current")
+        self.assertEqual(schedule["name"], "places-backup-to-pi")
+        self.assertEqual(schedule["cron"], "15 03 * * *")
+        self.assertEqual(schedule["timezone"], "Europe/Paris")
+        self.assertTrue(schedule.get("evidence"))
+        self.assertIn("NOT realigned to the santa 03:40 slot", schedule["note"])
+        self.assertIn("zerobyte-admin", schedule["note"])
+        self.assertIn("revocation pending", schedule["note"])
+        self.assertEqual(backup["retention"]["status"], "current")
+        self.assertIn("keepLast 10", backup["retention"]["policy"])
+        self.assertIn("maxRetries 2", backup["retention"]["retries"])
+        self.assertIn("schedule id 5", backup["retention"]["retries"])
+        self.assertTrue(backup["retention"].get("evidence"))
+        restore = backup["restore"]
+        self.assertEqual(restore["status"], "current")
+        self.assertTrue(restore["rehearsed"])
+        self.assertTrue(restore.get("runbook"))
+        self.assertTrue(restore.get("evidence"))
+        self.assertIn("2332a26e", restore["note"])
+        self.assertIn("restic/pr-b", restore["note"])
+        self.assertIn("scratch rehearsal passed", restore["note"])
+        self.assertIn("no production restore has run", restore["note"])
+        # detail items: placement (no migration needed), the live endpoint,
+        # the webhook origin, the public-path block, zerobyte coverage,
+        # first snapshot evidence, alerting, the management model and the
+        # honest still-open gaps
+        detail = {d["name"]: d for d in backup["detail"]}
+        placement = detail["placement"]
+        self.assertEqual(placement["status"], "current")
+        self.assertIn("places_places-data", placement["note"])
+        self.assertIn("no migration was needed", placement["note"])
+        consistency = detail["consistency method"]
+        self.assertEqual(consistency["status"], "current")
+        self.assertIn("PR #78, merged c07cb527c32ee2add495c7806eaa4fa83d17a1e5", consistency["note"])
+        self.assertIn("secret/places/prod/backup", consistency["note"])
+        self.assertIn("bytes 1253376", consistency["note"])
+        origin = detail["webhook origin"]
+        self.assertEqual(origin["status"], "current")
+        self.assertIn("http://places:5173/api/v1/backup/snapshot", origin["note"])
+        self.assertIn("docker inspect", origin["note"])
+        public_block = detail["public-path block (deployments PR #24)"]
+        self.assertEqual(public_block["status"], "current")
+        self.assertIn("7844dc877619f7362965f118fda0a98a8f4b5ef7", public_block["note"])
+        self.assertIn(":8092", public_block["note"])
+        self.assertIn(":8093", public_block["note"])
+        zerobyte = detail["zerobyte coverage"]
+        self.assertEqual(zerobyte["status"], "current")
+        self.assertIn("excludePatterns [/app.db, /app.db-wal, /app.db-shm]", zerobyte["note"])
+        self.assertIn("http://places:5173/api/v1/backup/snapshot", zerobyte["note"])
+        self.assertIn("3aK6wQXS", zerobyte["note"])
+        self.assertEqual(detail["first snapshot evidence"]["status"], "current")
+        self.assertIn("2332a26e", detail["first snapshot evidence"]["note"])
+        self.assertIn("1,253,376 bytes", detail["first snapshot evidence"]["note"])
+        alerting = detail["notification alerting"]
+        self.assertEqual(alerting["status"], "current")
+        self.assertIn("schedule 5", alerting["note"])
+        self.assertIn("notifyOnWarning=true, notifyOnFailure=true", alerting["note"])
+        self.assertIn("notifyOnSuccess=false", alerting["note"])
+        self.assertEqual(detail["management model"]["status"], "current")
+        self.assertIn("UI/API-managed", detail["management model"]["note"])
+        self.assertIn("WEBHOOK_ALLOWED_ORIGINS", detail["management model"]["note"])
+        # the still-open items stay open exactly as decided: the schedule
+        # reliability gap (updated with the 2026-12-20 Pi rest-server outage),
+        # the disposable preprod/dev tiers and the pending key revocation
+        reliability = detail["schedule reliability"]
+        self.assertEqual(reliability["status"], "gap")
+        self.assertIn("five of the previous six nights failed", reliability["note"])
+        self.assertIn("192.168.1.121:8000", reliability["note"])
+        self.assertIn("shared reliability risk for all 8 schedules", reliability["note"])
+        self.assertEqual(detail["preprod and dev data"]["status"], "gap")
+        self.assertIn("disposable by design", detail["preprod and dev data"]["note"])
+        self.assertEqual(detail["credential cleanup"]["status"], "gap")
+        self.assertIn("pending owner action", detail["credential cleanup"]["note"])
+        self.assertIn("not a backup-coverage gap", detail["credential cleanup"]["note"])
+        # the honest state satisfies every evidence rule the validator applies
+        errors = []
+        validator.semantic_checks(places, errors)
+        self.assertEqual(errors, [])
+
     def test_backup_current_claims_require_evidence(self):
         """The evidence invariants: a 'current' schedule needs its verified
         cron AND name, a 'current' retention its verified policy, a 'current'
