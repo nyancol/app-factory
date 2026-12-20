@@ -134,13 +134,15 @@ is involved at any point:
    provisioning schema supports **repositories, volumes and secret
    references** — that is the whole managed scope (verified against the
    upstream docs and the deployed file's own documentation). The entries
-   below are **an unapplied proposal**: the approved provisioning scope
-   today is LGTM-only — no additional resources are approved yet, the nine
-   pre-existing UI-managed resources stay UI-managed, and the automatic
-   main-merge apply was canceled — so widening the scope to santa requires
-   explicit owner approval before this PR is opened. Only then the santa
+   below are **an unapplied proposal** (the deployments PR #10 exists only
+   as that proposal — it has been prepared and opened, nothing is applied):
+   proposal PR preparation is approved, while production scope widening and
+   apply remain separate explicit owner approvals. The approved provisioning
+   scope today is LGTM-only — the nine pre-existing UI-managed resources
+   stay UI-managed and the automatic main-merge apply was canceled. Only
+   with the owner-approved widened scope are the santa
    repository (`secret-santa-in-pi`, rest backend `http://192.168.1.121:8000`,
-   path `secret-santa`) and the volume (directory backend at the mount) are
+   path `secret-santa`) and the volume (directory backend at the mount)
    added. Adding *new* entries is safe: only resources carrying a
    `provisioning_id` are matched by the startup sync, and a file-created
    resource gets one — the existing nine UI-managed resources must stay
@@ -164,8 +166,9 @@ is involved at any point:
    policy at `never`, a merge may still sync files automatically
    (autoSync every 5 minutes), but the zerobyte provisioning applies only
    after a separate explicit owner manual redeploy while the policy remains
-   `never` — a merge is no longer able to apply anything on its own, and
-   the precondition stays resolved exactly as long as the policy stays
+   `never` — a merge may still sync files automatically but cannot apply
+   zerobyte provisioning on its own while redeployPolicy=never, and the
+   precondition stays resolved exactly as long as the policy stays
    `never`.
    Arcane API facts are taken from
    the live OpenAPI spec of the running instance (v3.3.1, `/api/agents/0/...`
