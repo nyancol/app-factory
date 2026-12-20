@@ -657,13 +657,7 @@ the files if they are ever lost).
    The job's warning/failure outcomes now alert through this destination.
    For cold-copy hooks, a failed post-backup start hook stays an alert the
    on-call closes only after the container is verified running again.
-   **Freshness probe — deferred by owner decision:** the separate 26-hour
-   probe was deferred, so it is not running, not approved, and not planned
-   implementation; its design would first use a no-zerobyte-API option
-   (read-only restic access with the repository password held outside
-   OpenBao), separate from the OpenBao platform monitoring decision.
-
-
+   
 **Still open (explicitly open after the rollout — owner approval/order
 required):**
 
