@@ -1,0 +1,9 @@
+.git
+.env
+.env.*
+!.env.example
+data
+coverage
+node_modules
+*.md
+.github

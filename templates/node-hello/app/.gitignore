@@ -1,0 +1,12 @@
+# Local state — the live database, WAL sidecars and snapshots are volume data,
+# never repository content (the backup job covers the volume, not the checkout).
+data/
+
+# Environment files hold values only in the local checkout (dev) — the
+# contract lives in .env.example, real values never leave the vault.
+.env
+.env.*
+!.env.example
+
+node_modules/
+coverage/

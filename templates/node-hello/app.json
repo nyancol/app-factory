@@ -1,0 +1,636 @@
+{
+  "$schema": "../../schemas/app-manifest.schema.json",
+  "manifest_version": 1,
+  "application": {
+    "slug": "hello",
+    "name": "Hello",
+    "repository": "nyancol/hello",
+    "description": "Template example manifest: the placeholder instantiation of the app-factory node-hello template (templates/node-hello/). Every 'hello' value here — slug, repository, origins, hostnames, Caddy ports — is a placeholder that the new-app.sh scaffolder and the onboarding checklist replace at instantiation time. This manifest is not a registered application: it ships inside the template as the worked starting point and is validated by the same schema and validator as the real manifests.",
+    "owners": [
+      {
+        "kind": "github",
+        "id": "nyancol"
+      }
+    ]
+  },
+  "environments": {
+    "dev": {
+      "status": "planned",
+      "note": "template example state: the dev tier runs from the instantiated checkout with no platform dependency (the boot loader passes through without the AppRole pair, OIDC_MODE auto leaves dev unauthenticated, the demo store lives in the checkout) — the tier flips to current only after the new app's dev reality is verified, per docs/manifest.md status rules",
+      "deployment": {
+        "status": "planned",
+        "channel": "local_host",
+        "origin": "http://localhost:3000",
+        "callback_url": "http://localhost:3000/api/auth/callback",
+        "health_check": {
+          "path": "/api/healthz",
+          "expected": "HTTP 200 with status ok and db ok",
+          "verified": false
+        },
+        "runbook": {
+          "repository": "nyancol/app-factory",
+          "path": "templates/node-hello/app/README.md",
+          "note": "the template's app-side quickstart; the instantiated app replaces this with its own runbook as it grows one"
+        },
+        "data_store": {
+          "kind": "sqlite",
+          "note": "host-run development instance; the database lives in the checkout (DATABASE_PATH defaults to ./data/app.db, the directory is gitignored) — disposable by design"
+        }
+      },
+      "identity": {
+        "openbao": {
+          "status": "planned",
+          "auth_type": "approle",
+          "role_name": "hello-dev",
+          "policy_name": "hello-dev-policy",
+          "role_definition": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/hello/roles/hello-dev.json",
+            "note": "the kit file the bao-operator runbook scaffolds; the path exists only after the provisioning step"
+          },
+          "policy_definition": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/hello/policies/hello-dev-policy.hcl",
+            "note": "standard per-tier policy shape (read on the tier's KV subtree plus the shared tooling grant for dev)"
+          },
+          "provisioning": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/hello/bootstrap.sh"
+          },
+          "provisioning_state": "unprovisioned",
+          "token_ttl": "1h (the standard kit shape)",
+          "token_max_ttl": "24h (the standard kit shape)",
+          "secret_id_ttl": "30d (2592000s — the owner's AppRole practice)",
+          "credential_location": "~/.config/openbao/hello-dev/ (role_id + secret_id files, 0600, outside every repository — the standard dev credential location)",
+          "loader": {
+            "behavior": "with-hello-dev: AppRole login with the on-disk credential pair, fetch secret/hello/dev/*, revoke the token immediately, then exec the command with the values in process memory; the same fetch-revoke-exec shape the prod entrypoint uses",
+            "fail_closed": true,
+            "pass_through": "the launcher refuses to run without the credential pair; the app's own entrypoint passes through only when no bootstrap pair is set at all"
+          },
+          "note": "planned: the AppRole is minted by the bao-operator runbook during onboarding (owner-approved provisioning); nothing here is live yet"
+        }
+      },
+      "secrets": {
+        "openbao": {
+          "status": "planned",
+          "kv_mount": "secret",
+          "kv_prefix": "hello/dev",
+          "sources": [
+            {
+              "name": "app",
+              "fields": [
+                "app_origin",
+                "session_secret"
+              ],
+              "status": "planned"
+            },
+            {
+              "name": "pocketid/client_u2m",
+              "fields": [
+                "issuer",
+                "client_id",
+                "client_secret",
+                "expires_at"
+              ],
+              "status": "planned",
+              "note": "expires_at is added by the Pocket-ID rotation procedure when the 30-day policy has run for this client"
+            },
+            {
+              "name": "backup",
+              "fields": [
+                "hook_secret"
+              ],
+              "status": "planned",
+              "note": "the backup webhook bearer token, delivered to the app as the SNAPSHOT_HOOK_TOKEN environment value; staged only when the backup job is rolled out"
+            }
+          ],
+          "import_tooling": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/hello/import-secrets.sh",
+            "note": "the kit import script the bao-operator runbook scaffolds; field inventories only — values never pass through a repository"
+          }
+        }
+      },
+      "identity_providers": {
+        "pocketid": {
+          "status": "planned",
+          "provider": "pocketid.patates.club",
+          "clients": [
+            {
+              "name": "Hello",
+              "consumer": "client_u2m",
+              "callbacks": [
+                "http://localhost:3000/api/auth/callback"
+              ],
+              "kv_source": "hello/dev/pocketid/client_u2m",
+              "status": "planned",
+              "note": "the standard note from the identity operator's read: a dev client for a local origin needs the owner's decision on insecure-callback handling — see the potatoid-operator skill's secure-callback enforcement note"
+            }
+          ],
+          "note": "planned: created per the potatoid-operator standard setup (one client per consumer per environment) during onboarding"
+        }
+      },
+      "observability": {
+        "status": "gap",
+        "stack": "LGTM (grafana/otel-lgtm)",
+        "otlp_endpoint": "unset",
+        "note": "dev deliberately stays dark, matching the santa/places dev posture; the template itself ships structured JSON logs only (zero-dependency policy) — wiring the OTLP SDK is an instantiation-time decision recorded here once made"
+      }
+    },
+    "preprod": {
+      "status": "planned",
+      "note": "template example state: the template does not ship the preprod preview-slot machinery (compose overlay, preview workflow, preprod-secrets fetcher) — copy the santa/places shape when this app needs the CI slot; until then the tier stays planned exactly as the status vocabulary requires",
+      "deployment": {
+        "status": "planned",
+        "channel": "github_actions_slot",
+        "origin": "https://hello-staging.patates.club",
+        "callback_url": "https://hello-staging.patates.club/api/auth/callback",
+        "health_check": {
+          "path": "/api/healthz",
+          "expected": "HTTP 200 with status ok and db ok per the preprod verify step",
+          "verified": false
+        },
+        "compose_files": [
+          {
+            "repository": "nyancol/hello",
+            "path": "compose.yaml",
+            "note": "placeholder: the base file exists in the template payload; the preprod overlay is deliberately not shipped"
+          }
+        ],
+        "reverse_proxy": {
+          "definition": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "ReverseProxy/Caddyfile"
+          },
+          "site": ":8101",
+          "upstream": "hello-staging:3000",
+          "verified": false
+        },
+        "networks": [
+          "caddy_public"
+        ],
+        "data_store": {
+          "kind": "sqlite",
+          "container_path": "/data/app.db",
+          "volume": "hello-preprod-data",
+          "note": "disposable by design like every preview slot; never a restore source or target for prod"
+        },
+        "note": "planned: the single preview slot on the homelab, label-gated like santa/places; the identity below follows the standard github_oidc kit shape; the reverse_proxy site :8101 and upstream are placeholder coordinates — the listener port is assigned with the owner when the route is actually added (the live listener set at template time ended at 8095)"
+      },
+      "identity": {
+        "openbao": {
+          "status": "planned",
+          "auth_type": "github_oidc",
+          "role_name": "hello-preprod",
+          "policy_name": "hello-preprod-policy",
+          "role_definition": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/hello/jwt-roles/hello-preprod.json",
+            "note": "standard kit shape: bound_audiences openbao, bound_claims pinning the repository, the preprod environment and the exact workflow ref"
+          },
+          "policy_definition": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/hello/policies/hello-preprod-policy.hcl"
+          },
+          "provisioning": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/hello/bootstrap.sh"
+          },
+          "provisioning_state": "unprovisioned",
+          "token_ttl": "15m (the standard kit shape)",
+          "token_max_ttl": "30m (the standard kit shape)",
+          "bound_audiences": [
+            "openbao"
+          ],
+          "bound_claims": {
+            "repository": "nyancol/hello",
+            "environment": "preprod",
+            "job_workflow_ref": "nyancol/hello/.github/workflows/preprod-preview.yml@*",
+            "note": "placeholder workflow ref — the preprod machinery is deliberately not shipped; adjust to the workflow that actually exists"
+          },
+          "credential_location": "none stored: the workflow mints a short-lived GitHub OIDC JWT (job-level id-token permission plus the preprod GitHub environment) and exchanges it at the OpenBao auth/github mount",
+          "loader": {
+            "behavior": "exchange the Actions JWT for a short-lived OpenBao token, read secret/hello/preprod/*, assemble the preprod env on the runner; the santa/places preprod-secrets script is the reference shape",
+            "fail_closed": true,
+            "pass_through": "without a JWT (and without an explicit token) the fetch step aborts before any deploy step runs"
+          },
+          "note": "planned: no stored long-lived credential by design; provisioned with the bao kit during onboarding"
+        }
+      },
+      "secrets": {
+        "openbao": {
+          "status": "planned",
+          "kv_mount": "secret",
+          "kv_prefix": "hello/preprod",
+          "sources": [
+            {
+              "name": "app",
+              "fields": [
+                "app_origin",
+                "session_secret"
+              ],
+              "status": "planned"
+            },
+            {
+              "name": "pocketid/client_u2m",
+              "fields": [
+                "issuer",
+                "client_id",
+                "client_secret",
+                "expires_at"
+              ],
+              "status": "planned"
+            },
+            {
+              "name": "backup",
+              "fields": [
+                "hook_secret"
+              ],
+              "status": "planned",
+              "note": "a separate preprod token, staged per the santa pattern (prod and preprod tokens are distinct credentials)"
+            }
+          ],
+          "import_tooling": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/hello/import-secrets.sh"
+          }
+        }
+      },
+      "identity_providers": {
+        "pocketid": {
+          "status": "planned",
+          "provider": "pocketid.patates.club",
+          "clients": [
+            {
+              "name": "Hello [Test]",
+              "consumer": "client_u2m",
+              "callbacks": [
+                "https://hello-staging.patates.club/api/auth/callback"
+              ],
+              "kv_source": "hello/preprod/pocketid/client_u2m",
+              "status": "planned",
+              "note": "the [Test] display suffix is the owner's naming for the preprod tier; the canonical environment name stays preprod"
+            }
+          ]
+        }
+      },
+      "observability": {
+        "status": "gap",
+        "stack": "LGTM (grafana/otel-lgtm)",
+        "otlp_endpoint": "unset",
+        "service_name": "hello",
+        "note": "test runs export nothing until the app wires the OTLP SDK (see the dev note) — recorded as a gap, never as dark-by-design coverage"
+      }
+    },
+    "prod": {
+      "status": "planned",
+      "note": "template example state: the production deployment does not exist until the onboarding flow completes (Arcane project, OpenBao prod kit, OIDC client, backup job, exposure routes) — every block below is the designed starting point, flipping to current only with fresh verification evidence",
+      "deployment": {
+        "status": "planned",
+        "channel": "arcane_gitops",
+        "origin": "https://hello.patates.club",
+        "callback_url": "https://hello.patates.club/api/auth/callback",
+        "health_check": {
+          "path": "/api/healthz",
+          "expected": "HTTP 200 with status ok and db ok",
+          "verified": false
+        },
+        "compose_files": [
+          {
+            "repository": "nyancol/hello",
+            "path": "compose.yaml",
+            "note": "the file the Arcane sync deploys (composePath compose.yaml); references no secret-bearing values — the bootstrap pair plus structural overrides arrive from the Arcane-managed env"
+          }
+        ],
+        "entrypoint": {
+          "repository": "nyancol/hello",
+          "path": "docker/prod-entrypoint.mjs",
+          "note": "the OpenBao boot loader shipped by the template (AppRole login, fetch, revoke, exec; fail closed on a broken pair or missing required values)"
+        },
+        "reverse_proxy": {
+          "definition": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "ReverseProxy/Caddyfile"
+          },
+          "site": ":8100",
+          "upstream": "hello:3000",
+          "verified": false
+        },
+        "networks": [
+          "caddy_public",
+          "openbao_default"
+        ],
+        "data_store": {
+          "kind": "sqlite",
+          "container_path": "/data/app.db",
+          "volume": "hello-data",
+          "note": "named volume of the compose project hello; SQLite in WAL mode; the live db/-wal/-shm set is never a backup input — the app writes the app-consistent /data/app-backup.db on webhook demand (see operations.backup)"
+        },
+        "note": "planned: built from source at deploy time (image hello:latest) and publishes no host port; the Arcane environment holds only the OpenBao bootstrap pair plus structural values — every secret is fetched at boot by the entrypoint; the reverse_proxy site :8100 and upstream hello:3000 are placeholder coordinates — the listener port is assigned with the owner when the route is added, and the upstream port must equal the PORT the prod env actually sets (the compose default is 3000; places prod runs 5173 against the same pattern)"
+      },
+      "identity": {
+        "openbao": {
+          "status": "planned",
+          "auth_type": "approle",
+          "role_name": "hello-prod",
+          "policy_name": "hello-prod-policy",
+          "role_definition": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/hello/roles/hello-prod.json"
+          },
+          "policy_definition": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/hello/policies/hello-prod-policy.hcl"
+          },
+          "provisioning": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/hello/bootstrap.sh"
+          },
+          "provisioning_state": "unprovisioned",
+          "token_ttl": "1h (the standard kit shape)",
+          "token_max_ttl": "24h (the standard kit shape)",
+          "secret_id_ttl": "30d (2592000s — the owner's AppRole practice)",
+          "credential_location": "the Arcane hello project environment holds the OpenBao bootstrap pair (BAO_ROLE_ID plus BAO_SECRET_ID) plus structural values — verified by reading the runtime environment structure once the project exists; every other secret value is fetched at boot and no value is copied into this manifest",
+          "loader": {
+            "definition": {
+              "repository": "nyancol/hello",
+              "path": "docker/prod-entrypoint.mjs"
+            },
+            "behavior": "with a full bootstrap pair present: AppRole login, fetch secret/hello/prod/* (app, pocketid/client_u2m, backup), revoke the token, exec the app with values in process memory and the SecretID deleted from the child environment; an invalid pair or only half a pair aborts the boot, and any required fetched value left empty aborts the boot (fail closed)",
+            "pass_through": "without any bootstrap pair the entrypoint passes through to the wrapped command without fetching anything (the dev path); in production the app's own config check is the backstop — SESSION_SECRET is required and must be at least 32 characters, and OIDC_MODE auto additionally requires the OIDC credential trio in production — but recording the entrypoint's own pass-through-on-absence as a gap stays the honest santa-inherited posture",
+            "fail_closed": true
+          },
+          "note": "planned: minted by the bao-operator runbook during onboarding; the pair-absent pass-through is inherited from the santa loader and recorded as the same known gap"
+        }
+      },
+      "secrets": {
+        "openbao": {
+          "status": "planned",
+          "kv_mount": "secret",
+          "kv_prefix": "hello/prod",
+          "sources": [
+            {
+              "name": "app",
+              "fields": [
+                "app_origin",
+                "session_secret"
+              ],
+              "status": "planned"
+            },
+            {
+              "name": "pocketid/client_u2m",
+              "fields": [
+                "issuer",
+                "client_id",
+                "client_secret",
+                "expires_at"
+              ],
+              "status": "planned"
+            },
+            {
+              "name": "backup",
+              "fields": [
+                "hook_secret"
+              ],
+              "status": "planned",
+              "note": "the zerobyte pre-backup webhook bearer token (delivered as SNAPSHOT_HOOK_TOKEN, fail closed when unset); staged at rollout, rotated with the app's credential calendar"
+            }
+          ],
+          "import_tooling": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "OpenBao/openbao/apps/hello/import-secrets.sh"
+          }
+        }
+      },
+      "identity_providers": {
+        "pocketid": {
+          "status": "planned",
+          "provider": "pocketid.patates.club",
+          "clients": [
+            {
+              "name": "Hello",
+              "consumer": "client_u2m",
+              "callbacks": [
+                "https://hello.patates.club/api/auth/callback"
+              ],
+              "kv_source": "hello/prod/pocketid/client_u2m",
+              "status": "planned",
+              "note": "created per the potatoid-operator standard setup; the initial client secret carries no expiry, so a policy-compliant 30-day secret is created and staged right after (the standard onboarding step)"
+            }
+          ]
+        }
+      },
+      "observability": {
+        "status": "gap",
+        "stack": "LGTM (grafana/otel-lgtm)",
+        "definition": {
+          "repository": "nyancol/selfhosted-deployments",
+          "path": "Lgtm/compose.yaml",
+          "ref": "origin/main",
+          "note": "one shared LGTM instance for the whole host; the container lives on the shared telemetry network"
+        },
+        "otlp_endpoint": "unset",
+        "service_name": "hello",
+        "note": "gap, recorded honestly: the zero-dependency template ships structured JSON logs to stdout and deliberately does NOT wire the OpenTelemetry SDK — an instantiation adds the santa/places OTel setup (OTLP over the shared telemetry network at http://lgtm:4318, per-app service name and deployment.environment resource attribute) and then records the real facts here"
+      }
+    }
+  },
+  "operations": {
+    "build": {
+      "status": "planned",
+      "detail": [
+        {
+          "name": "template ci workflow",
+          "status": "planned",
+          "reference": {
+            "repository": "nyancol/hello",
+            "path": ".github/workflows/ci.yml"
+          },
+          "note": "ships with the template payload: the smoke suite plus a Docker build on push/PR, third-party actions pinned by commit SHA — the two gates a dependency-free app needs from day one"
+        },
+        {
+          "name": "santa-grade gates",
+          "status": "gap",
+          "note": "not shipped by the template: typecheck, lint, format check, coverage thresholds, npm audit at high or worse, full-history betterleaks secret scan and Semgrep SAST apply once the app gains dependencies and types — copy the santa ci.yml/sast.yml shape at instantiation"
+        }
+      ]
+    },
+    "release": {
+      "status": "planned",
+      "detail": [
+        {
+          "name": "tag-driven release",
+          "status": "gap",
+          "note": "not shipped by the template: the standard release flow (version bump plus changelog entry, release PR, v* tag push verifying and publishing) is copied from the santa release.yml shape when the app needs releases; prod promotion stays source-based via Arcane until the immutable-artifact decision lands platform-wide"
+        }
+      ]
+    },
+    "exposure": {
+      "prod": {
+        "status": "planned",
+        "note": "designed route, not live: the hostname and the Caddy listener port are placeholders assigned with the owner during onboarding (the live listener set at template time ended at 8095); the route lands in git (ReverseProxy Caddyfile plus the cloudflared ingress) and is applied by the standard Arcane ReverseProxy sync + redeploy; app-factory never applies anything. The backup hook path must be publicly blocked in the same Caddy site block before the app endpoint activates (the santa/brick/places contract)",
+        "routes": [
+          {
+            "hostname": "hello.patates.club",
+            "target": "http://caddy:8100",
+            "status": "planned",
+            "note": "placeholder route: hostname pattern and target shape follow the three real apps; the concrete listener port is an owner decision at onboarding"
+          }
+        ]
+      },
+      "preprod": {
+        "status": "planned",
+        "note": "designed route, not live: the template does not ship the preprod machinery; the route is recorded so the port budget and hostname are reserved in the design conversation",
+        "routes": [
+          {
+            "hostname": "hello-staging.patates.club",
+            "target": "http://caddy:8101",
+            "status": "planned",
+            "note": "placeholder route for the preview slot; only becomes real when the app adopts the preprod machinery"
+          }
+        ]
+      }
+    },
+    "backup": {
+      "status": "gap",
+      "note": "honest template state: nothing is backed up yet — the snapshot endpoint ships in the app payload (bearer-gated, app-consistent, integrity-checked) but no zerobyte repository, volume or job exists for hello until the onboarding backup rollout completes; the designed include set below is the concrete plan the rollout instantiates, and every claim flips to current only with fresh-snapshot evidence per docs/backup-procedure.md",
+      "coverage": [
+        {
+          "name": "prod consistent snapshot",
+          "status": "planned",
+          "store": "/data/app-backup.db in the hello-data volume (mounted rw at /data in the prod hello container; SQLite in WAL mode) — produced by the app's own snapshot endpoint (VACUUM INTO, fsync, PRAGMA integrity_check gate, atomic rename)",
+          "include": [
+            "/app-backup.db"
+          ],
+          "disposable": false,
+          "note": "designed include set matching the template's snapshot path; flips to current only when a fresh zerobyte snapshot is verified to contain it"
+        },
+        {
+          "name": "OpenBao KV hello sub-secrets",
+          "status": "gap",
+          "store": "OpenBao KV v2 mount secret under hello/{dev,preprod,prod}",
+          "disposable": false,
+          "note": "not covered by zerobyte today (no OpenBao volume exists in the platform backup inventory): platform-level coverage is an owner decision, not per-app; the app-specific recovery is a re-import from the source systems via the kit's import script"
+        },
+        {
+          "name": "preprod volume",
+          "status": "gap",
+          "store": "docker volume hello-preprod-data (compose project hello-preprod), evicted with the preview slot",
+          "disposable": true,
+          "note": "disposable by design; never a restore source or target for prod"
+        },
+        {
+          "name": "dev database",
+          "status": "gap",
+          "store": "the checkout itself (DATABASE_PATH defaults to ./data/app.db, gitignored)",
+          "disposable": true,
+          "note": "disposable by design; rebuilt by the dev launcher and migrations"
+        }
+      ],
+      "schedule": {
+        "status": "planned",
+        "name": "hello-backup-to-pi",
+        "cron": "20 03 * * *",
+        "timezone": "Europe/Paris",
+        "note": "proposed candidate A shape (nightly, keepLast 10) at an offset that avoids the live santa 03:40, places 03:15 and brick 03:40 slots; the concrete slot and cadence are an explicit owner decision recorded here when the job is created"
+      },
+      "retention": {
+        "status": "planned",
+        "policy": "keepLast 10 (candidate A — the platform standard across the five live schedules)",
+        "note": "proposed value; the real retention is an owner decision read back from the live scheduler when the job exists"
+      },
+      "restore": {
+        "status": "planned",
+        "runbook": {
+          "repository": "nyancol/app-factory",
+          "path": "docs/backup-procedure.md",
+          "note": "the canonical procedure; the instantiated app carries its own ops runbook (the santa ops-data skill shape) and this manifest references it once it exists"
+        },
+        "procedure": "stop the hello container; quarantine the old data (move or delete /data/app.db plus the old -wal and -shm sidecars — an old WAL left in place can replay into the restored snapshot); place the restored app-backup.db at /data/app.db; PRAGMA integrity_check on the placed file through a read-only handle before starting anything; start the container; /api/healthz must answer 200 with status ok and db ok; rehearsal first on an empty temp volume with a scratch container; hello-preprod-data is never a restore source or target for prod; restores run only on explicit owner order",
+        "rehearsed": false,
+        "note": "planned: no rehearsal has run because no snapshot exists yet; rehearsed flips only with recorded rehearsal evidence"
+      },
+      "detail": [
+        {
+          "name": "snapshot endpoint contract",
+          "status": "planned",
+          "reference": {
+            "repository": "nyancol/hello",
+            "path": "lib/backup.mjs"
+          },
+          "note": "ships with the template payload: POST /api/v1/backup/snapshot, bearer-token gated — no configured token answers 404 (fail closed, the brick precedent), a missing header 401, a wrong token 403, the staged token 200 with an integrity-checked snapshot; the token lives in OpenBao at secret/hello/<env>/backup (field hook_secret) delivered to the app as the SNAPSHOT_HOOK_TOKEN value and never appears in a repository, a manifest or a log"
+        },
+        {
+          "name": "webhook origin",
+          "status": "planned",
+          "note": "zerobyte POSTs the pre-backup hook to http://hello:<PORT>/api/v1/backup/snapshot over the shared caddy_public network (the santa/brick/places precedent: zerobyte and the app already share it, so no extra mount or network is needed); the origin is added to the Backups compose WEBHOOK_ALLOWED_ORIGINS list and WEBHOOK_TIMEOUT stays comfortably above the measured snapshot duration — both land as desired state in the deployments repository"
+        },
+        {
+          "name": "public-path block",
+          "status": "planned",
+          "reference": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "ReverseProxy/Caddyfile"
+          },
+          "note": "the exact public hook path must 404 in the hello Caddy site blocks before the app endpoint is activated — the merged-and-live santa/brick/places pattern (respond before reverse_proxy, bare path matcher); ordered with the owner like every ReverseProxy change"
+        }
+      ]
+    },
+    "rotation": {
+      "status": "planned",
+      "note": "the template invents no new rotation policy — the platform practices apply unchanged (Pocket-ID client secrets 30-day expiry with overlap-safe rotation, AppRole SecretIDs 30-day TTL, fetch-and-revoke loaders); the instantiated app inherits them via the two operator skills",
+      "detail": [
+        {
+          "name": "Pocket-ID client secrets",
+          "status": "planned",
+          "note": "30-day expiry owner policy since 2026-12-08, zero-downtime overlap rotation, expiry mirrored into KV as the expires_at field — run by the potatoid-operator procedure; the calendar entry is an onboarding step"
+        },
+        {
+          "name": "OpenBao AppRole SecretIDs",
+          "status": "planned",
+          "note": "30-day secret_id_ttl in the standard kit shape, value-based rotation (destroy only after the replacement verifies) — run by the bao-operator procedure"
+        },
+        {
+          "name": "backup webhook token",
+          "status": "gap",
+          "note": "no separate documented rotation procedure exists for the SNAPSHOT_HOOK_TOKEN beyond the generic credential calendar — the santa pattern stages versioned tokens with expiry; treat the rotation cadence as an owner decision at onboarding"
+        }
+      ]
+    },
+    "drift": {
+      "status": "gap",
+      "note": "partially covered, identical to the three real apps: application compose drift is handled by Arcane (autoSync pulls the canonical compose every 5 minutes and the runtime exposes the synced commit); OpenBao desired-state drift is not detected automatically",
+      "detail": [
+        {
+          "name": "compose-file drift",
+          "status": "planned",
+          "note": "applies once the Arcane sync/project exists — the runtime facts are then recorded under the prod deployment block"
+        },
+        {
+          "name": "OpenBao desired-state drift",
+          "status": "gap",
+          "note": "platform-wide: policy, role and JWT-role files sync to the OpenBao project directory, but applying them runs the per-app bootstrap by hand and nothing compares live OpenBao state against the repository"
+        }
+      ]
+    },
+    "audit": {
+      "status": "gap",
+      "note": "platform-wide, unchanged from the three real apps: no verified audit trail for OpenBao access or identity-provisioning events; to be designed at the platform level"
+    },
+    "offboarding": {
+      "status": "gap",
+      "note": "platform-wide: no documented offboarding procedure exists yet (revoke identities, remove KV sub-secrets, remove clients, delete the Arcane project, retire the manifest); the ONBOARDING checklist ends with the day-2 duties that keep this honest"
+    }
+  },
+  "verification": {
+    "date": "2026-12-20",
+    "sources": [
+      {
+        "kind": "doc",
+        "label": "app-factory node-hello template",
+        "location": "templates/node-hello/",
+        "detail": "the example manifest ships inside the template with placeholder values: it describes the designed state a fresh instantiation starts from, passes the same schema and semantic validation as the real manifests, and nothing in it is verified against any live system"
+      }
+    ]
+  }
+}
