@@ -1,0 +1,47 @@
+{
+  "$schema": "../../../schemas/app-manifest.schema.json",
+  "manifest_version": 1,
+  "application": {
+    "slug": "example",
+    "name": "Example App",
+    "repository": "nyancol/example-app",
+    "owners": [{ "kind": "github", "id": "nyancol" }]
+  },
+  "environments": {
+    "prod": {
+      "status": "planned",
+      "secrets": {
+        "openbao": {
+          "kv_mount": "secret",
+          "kv_prefix": "example/prod",
+          "sources": [
+            { "name": "app", "fields": ["app_origin", "session_secret"], "status": "planned" }
+          ]
+        }
+      }
+    }
+  },
+  "operations": {
+    "backup": {
+      "status": "current",
+      "note": "claims live coverage",
+      "restore": {
+        "status": "current",
+        "procedure": "stop, restore, start, verify",
+        "rehearsed": false,
+        "note": "claims a verified restore capability without any rehearsal having run"
+      }
+    }
+  },
+  "verification": {
+    "date": "2026-12-20",
+    "sources": [
+      {
+        "kind": "doc",
+        "label": "onboarding plan",
+        "location": "docs/manifest.md",
+        "detail": "fixture: a current restore without rehearsed is rejected"
+      }
+    ]
+  }
+}

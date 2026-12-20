@@ -18,6 +18,11 @@ schemas/app-manifest.schema.json plus app-factory semantic rules:
   6. Cross-field consistency: KV prefix vs application slug/environment,
      OIDC callback vs origin, Pocket-ID client KV source vs the per-consumer
      path convention, AppRole/policy naming.
+   7. Backup evidence rules: a recorded cron must be a five-field cron
+      expression; every 'current' backup claim (schedule, retention,
+      restore, coverage) must carry the fact that makes it verifiable AND
+      its evidence references; a rehearsed restore flag requires recorded
+      rehearsal evidence.
 
 Environment model: dev / preprod / prod only. preprod is the single test
 tier; the existing name is canonical and must not be renamed to "test"
@@ -257,6 +262,14 @@ OWNER_PATTERNS = {
     "email": re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$"),
 }
 
+# One cron field: '*', '*/n', a number, 'a-b', 'a-b/n' or comma lists of those.
+# Shape only (not value ranges) — the live scheduler rejects out-of-range values.
+_CRON_FIELD_SRC = (
+    r"(?:\*(?:/\d+)?|\d+(?:-\d+)?(?:/\d+)?)"
+    r"(?:,(?:\*(?:/\d+)?|\d+(?:-\d+)?(?:/\d+)?))*"
+)
+_CRON_FULL = re.compile(_CRON_FIELD_SRC + r"$")
+
 
 _DEFAULT_PORTS = {"http": 80, "https": 443}
 
@@ -394,6 +407,72 @@ def semantic_checks(manifest, errors):
                  f"callback {callback!r} is not on the tier origin {origin!r} "
                  "(scheme, host, port and path must match)")
             )
+
+    # 8. backup block evidence rules: a 'current' claim must carry the fact
+    # that makes it verifiable, and a rehearsed flag requires the evidence
+    # that backs it. Without these, a manifest could claim live coverage a
+    # fresh read could not confirm.
+    backup = (manifest.get("operations") or {}).get("backup") or {}
+    schedule = backup.get("schedule") or {}
+    cron = schedule.get("cron")
+    if cron is not None:
+        fields = cron.split()
+        if len(fields) != 5 or any(_CRON_FULL.fullmatch(field) is None for field in fields):
+            errors.append(
+                ("$/operations/backup/schedule/cron",
+                 f"not a five-field cron expression: {cron!r}")
+            )
+    if schedule.get("status") == "current":
+        if not cron:
+            errors.append(
+                ("$/operations/backup/schedule",
+                 "a 'current' backup schedule must carry the verified 'cron' expression")
+            )
+        if not schedule.get("name"):
+            errors.append(
+                ("$/operations/backup/schedule",
+                 "a 'current' backup schedule must record its verified schedule name")
+            )
+        if not schedule.get("evidence"):
+            errors.append(
+                ("$/operations/backup/schedule",
+                 "a 'current' backup schedule must record evidence references (the live-scheduler read)")
+            )
+    retention = backup.get("retention") or {}
+    if retention.get("status") == "current":
+        if not retention.get("policy"):
+            errors.append(
+                ("$/operations/backup/retention",
+                 "a 'current' backup retention must record the verified policy")
+            )
+        if not retention.get("evidence"):
+            errors.append(
+                ("$/operations/backup/retention",
+                 "a 'current' backup retention must record evidence references (the live-scheduler read)")
+            )
+    restore = backup.get("restore") or {}
+    if restore.get("status") == "current" and restore.get("rehearsed") is not True:
+        errors.append(
+            ("$/operations/backup/restore",
+             "a 'current' restore claim requires rehearsal evidence (rehearsed: true)")
+        )
+    if restore.get("rehearsed") is True and not restore.get("evidence"):
+        errors.append(
+            ("$/operations/backup/restore",
+             "rehearsed: true requires rehearsal evidence references on the restore block")
+        )
+    for index, item in enumerate(backup.get("coverage") or []):
+        if item.get("status") == "current":
+            if not item.get("store") or not item.get("include"):
+                errors.append(
+                    (f"$/operations/backup/coverage/{index}",
+                     "a 'current' backup coverage item must record its verified store and include set")
+                )
+            if not item.get("evidence"):
+                errors.append(
+                    (f"$/operations/backup/coverage/{index}",
+                     "a 'current' backup coverage item must record evidence references (the fresh-snapshot read)")
+                )
 
 
 # --------------------------------------------------------------------------

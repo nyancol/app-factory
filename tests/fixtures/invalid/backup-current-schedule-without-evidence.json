@@ -1,0 +1,48 @@
+{
+  "$schema": "../../../schemas/app-manifest.schema.json",
+  "manifest_version": 1,
+  "application": {
+    "slug": "example",
+    "name": "Example App",
+    "repository": "nyancol/example-app",
+    "owners": [{ "kind": "github", "id": "nyancol" }]
+  },
+  "environments": {
+    "prod": {
+      "status": "planned",
+      "secrets": {
+        "openbao": {
+          "kv_mount": "secret",
+          "kv_prefix": "example/prod",
+          "sources": [
+            { "name": "app", "fields": ["app_origin", "session_secret"], "status": "planned" }
+          ]
+        }
+      }
+    }
+  },
+  "operations": {
+    "backup": {
+      "status": "current",
+      "note": "claims live coverage",
+      "schedule": {
+        "status": "current",
+        "name": "example-backup-to-pi",
+        "cron": "40 03 * * *",
+        "timezone": "Europe/Paris",
+        "note": "a named, verified schedule with no record of the live-scheduler read that verified it"
+      }
+    }
+  },
+  "verification": {
+    "date": "2026-12-20",
+    "sources": [
+      {
+        "kind": "doc",
+        "label": "onboarding plan",
+        "location": "docs/manifest.md",
+        "detail": "fixture: a current schedule without evidence references is rejected"
+      }
+    ]
+  }
+}

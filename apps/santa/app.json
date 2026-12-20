@@ -315,7 +315,8 @@
         "data_store": {
           "kind": "sqlite",
           "container_path": "/data/app.db",
-          "volume": "secret-santa-data"
+          "volume": "secret-santa-data",
+          "note": "the /data playlist path is the host bind mount, not volume content (a volume snapshot sees only the volume's own empty playlist directory); /data/ads holds app-written ad media referenced by the database — both are inventoried under operations.backup.coverage"
         },
         "runtime": {
           "observed_status": "running",
@@ -521,8 +522,13 @@
     },
     "backup": {
       "status": "gap",
-      "note": "no Secret Santa backup exists in zerobyte today (verified read-only on 2026-12-20 against a copy of the zerobyte database); the nightly prod snapshot described by the app's ops-data runbook is stale documentation, not live coverage",
+      "note": "no Secret Santa backup exists in zerobyte today (re-verified read-only on 2026-12-20 against a fresh consistent copy of the zerobyte database, the zerobyte container mount list and the live santa container mounts): no santa repository, volume, schedule or task row exists and the secret-santa_secret-santa-data volume is not mounted into zerobyte; the nightly prod snapshot described by the app's ops-data runbook is stale documentation, not live coverage; the coverage, schedule, retention and restore values below are the designed procedure (docs/backup-procedure.md) and flip to current only after a fresh snapshot proves them",
       "evidence": [
+        {
+          "repository": "nyancol/app-factory",
+          "path": "docs/backup-procedure.md",
+          "note": "the reusable procedure this block instantiates; app-factory owns the template and this manifest record"
+        },
         {
           "repository": "nyancol/secret-santa",
           "path": ".agents/skills/ops-data/SKILL.md",
@@ -531,29 +537,118 @@
         {
           "repository": "nyancol/selfhosted-deployments",
           "path": "Backups/compose.yaml",
-          "note": "the zerobyte deployment; the secret-santa-data volume is not mounted into it"
+          "note": "the zerobyte deployment; no santa volume is mounted into it (live container inspected read-only 2026-12-20)"
         }
       ],
+      "coverage": [
+        {
+          "name": "prod consistent snapshot",
+          "status": "gap",
+          "store": "/data/app-backup.db in the secret-santa_secret-santa-data volume (mounted rw at /data in the prod santa container, live 2026-12-20; SQLite in WAL mode) — the snapshot file does not exist today: producing it needs a santa-owned snapshot step (follow-up PR in secret-santa)",
+          "include": ["/app-backup.db"],
+          "disposable": false,
+          "note": "an application-consistent snapshot file written by better-sqlite3's online backup (db.backup()) or VACUUM INTO via atomic rename, gated on PRAGMA integrity_check and triggered by zerobyte's fail-closed pre-backup webhook; a restic copy of the live app.db + -wal/-shm is not application-consistent, so the live files stay out of the include set (-shm is rebuildable and never a backup input); until the snapshot step exists the only consistent option is an owner-approved cold-copy window"
+        },
+        {
+          "name": "prod ad media",
+          "status": "gap",
+          "store": "/data/ads inside the secret-santa_secret-santa-data volume",
+          "include": ["/ads"],
+          "disposable": false,
+          "note": "app-written banner media referenced by the database (ads library routes and media module); a snapshot of the database alone would strand the references, so the include list carries the directory alongside the snapshot file"
+        },
+        {
+          "name": "prod playlist (host directory)",
+          "status": "gap",
+          "store": "host path /home/yann/Documents/santa-data/playlist, bind-mounted read-only at /data/playlist (live 2026-12-20)",
+          "disposable": false,
+          "note": "owner decision 2026-12-20: NO playlist backup — accepted exposure. The operator-managed normal/ + metal/ source material lives on the host outside the santa prod volume (the bind shadows the volume's own empty playlist directory), is covered by no backup, and gets no playlist mount or include set in any rollout PR; the zerobyte directory-volume option was considered and not taken; the exposure is accepted, not coverage"
+        },
+        {
+          "name": "OpenBao KV santa sub-secrets",
+          "status": "gap",
+          "store": "OpenBao KV v2 mount secret under santa/{dev,preprod,prod}",
+          "disposable": false,
+          "note": "not covered by zerobyte today (no OpenBao volume exists in the backup inventory): platform-level coverage is an owner decision, not santa's; the santa-specific recovery is a re-import from the source systems via import-secrets.sh, but the Resend key and the GitHub App private key are only re-obtainable from their providers"
+        },
+        {
+          "name": "preprod volume",
+          "status": "gap",
+          "store": "docker volume secret-santa-preprod-data (compose project secret-santa-preprod), evicted with the preview slot",
+          "disposable": true,
+          "note": "disposable by design (fresh per preview); never a restore source or target for prod"
+        },
+        {
+          "name": "dev database",
+          "status": "gap",
+          "store": "the checkout itself (DATABASE_PATH=./data/app.db, gitignored) plus the host playlist directory",
+          "disposable": true,
+          "note": "disposable by design; rebuilt by the dev launcher and migrations"
+        }
+      ],
+      "schedule": {
+        "status": "planned",
+        "name": "secret-santa-backup-to-pi",
+        "cron": "40 03 * * *",
+        "timezone": "Europe/Paris",
+        "note": "selected by the owner on 2026-12-20 (candidate A): nightly 03:40 Europe/Paris, staggered between places (03:15) and immich (04:35); stays planned until the owner creates the zerobyte job and the schedule is read live (jobs/schedules are not provisioning-file-supported, so the job is owner-managed in the browser UI); candidates B (30 dailies plus weekly/monthly long tail) and C (peak-season 6-hour add-on) were not taken — the freshness threshold stays 26h under this cadence"
+      },
+      "retention": {
+        "status": "planned",
+        "policy": "keep last 10 (selected by the owner on 2026-12-20, candidate A)",
+        "retries": "up to 2 retries, 15 minutes apart — documented platform practice observed on the live places schedule, not a santa live fact",
+        "note": "candidate A selected by the owner on 2026-12-20; not live — a decision record until the retention is read from the live scheduler with evidence; the long-tail (candidate B) and peak-season (candidate C) options were not taken"
+      },
+      "restore": {
+        "status": "planned",
+        "runbook": {
+          "repository": "nyancol/secret-santa",
+          "path": ".agents/skills/ops-data/SKILL.md"
+        },
+        "procedure": "docker stop santa; quarantine the old data (move or delete /data/app.db plus the old /data/app.db-wal and /data/app.db-shm — an old WAL left in place can replay into the restored snapshot); place the restored app-backup.db at /data/app.db (cold-copy restores place the quiesced app.db set instead); PRAGMA integrity_check on the placed file through a read-only better-sqlite3 handle before starting anything; docker start santa; https://santa.patates.club/api/health must answer 200 with status ok and db ok; rehearsal first on an empty temp volume with a scratch container, yearly after; secret-santa-preprod-data is never a restore source or target for prod; restores run only on explicit owner order",
+        "rehearsed": false,
+        "note": "the app's ops-data skill documents the sequence but describes the old live-file method and coverage that does not exist — its update to the snapshot method and the ordered stop/quarantine/place/check/start sequence is part of the secret-santa follow-up PR; no restore has ever run against a real santa snapshot because none exists"
+      },
       "detail": [
         {
           "name": "zerobyte coverage",
           "status": "gap",
-          "note": "exact inventory from a fresh consistent read-only database copy on 2026-12-20: repositories and schedules cover vaultwarden, immich, pocket-id, places and LGTM only (the mounted volumes are those plus Caddy, which has no repository and no schedule); there is no Secret Santa repository, volume, schedule or task history, and the secret-santa-data volume is not mounted into the zerobyte container (no API key needed)"
+          "note": "exact inventory from fresh consistent read-only database copies on 2026-12-20 (re-read twice the same day, last at 00:21Z): five repositories (vaultwarden-in-pi, immich-in-pi, pocketid-in-pi, places-in-pi, LGTM in Pi, all healthy), six volumes (Caddy, Immich, Pocket-ID, VaultWarden, Places, LGTM) and five enabled schedules all last-success (pocket-id 00:48, vaultwarden 01:33, LGTM 02:25, places 03:15, immich 04:35 Europe/Paris, all keepLast 10); there is no Secret Santa repository, volume, schedule or task row, and the live zerobyte container mounts no santa path (no API key needed); an operator report claiming nightly santa snapshots into secret-santa-in-pi was checked against this inventory and does not hold — the names exist only in documentation, not in the scheduler"
+        },
+        {
+          "name": "proposed zerobyte configuration",
+          "status": "planned",
+          "reference": {
+            "repository": "nyancol/selfhosted-deployments",
+            "path": "Backups/provisioning.json",
+            "note": "the provisioned resources: Backups/compose.yaml carries the external read-only volume mount, provisioning.json gains the santa repository and volume entries — new entries only, the nine existing UI-managed resources stay untouched"
+          },
+          "note": "desired state lands as deployments-repository PRs (the ro mount plus the provisioning.json entries: repository secret-santa-in-pi, rest backend http://192.168.1.121:8000, path secret-santa; volume directory backend at the mount) — an unapplied proposal: the approved provisioning.json scope today is LGTM-only, no additional resources are approved, the nine UI-managed resources stay UI-managed and the automatic main-merge apply was canceled; the owner approved PR preparation only (2026-12-20), not production resources or an apply; production application later runs through the manual Arcane gitops sync plus a redeploy/recreate, verified against the runtime and the resource delta — no zerobyte API key is needed here; the backup job is not provisioning-file-supported and stays API/UI-managed — the short-lived secret/tooling/zerobyte-admin key flow engages only on an owner request to automate them, with read-back verification and cleanup; a fresh snapshot must be verified before any status here flips to current"
         },
         {
           "name": "restore runbook",
           "status": "planned",
-          "note": "the stop/restore-into-volume/start/integrity-check sequence with a rehearsal-first policy is documented in the ops-data skill but has never been verified against a real santa snapshot because none exists"
+          "note": "the restore sequence with a rehearsal-first policy is documented in the ops-data skill but describes the old live-file method and has never been verified against a real santa snapshot because none exists; its update to the snapshot method is part of the secret-santa follow-up PR"
         },
         {
-          "name": "prod SQLite backup",
-          "status": "gap",
-          "note": "to be created: mount the secret-santa-data volume read-only into zerobyte, add a restic repository and a nightly schedule, then verify a fresh snapshot before flipping this to current"
+          "name": "consistency method",
+          "status": "planned",
+          "note": "selected by the owner on 2026-12-20: the app-consistent snapshot file (better-sqlite3 db.backup() or VACUUM INTO, atomic rename, PRAGMA integrity_check gate, triggered by zerobyte's fail-closed pre-backup webhook — the app has no snapshot endpoint today, verified by reading the repository); it stays planned until the secret-santa PR lands and a real snapshot and rehearsal verify it; until then the only consistent option is an owner-approved cold-copy window, which zerobyte's own docs call a blunt strategy; the places schedule uses the live-file pattern and carries the same limitation — its migration is a separate owner-owned follow-up"
         },
         {
-          "name": "preprod and dev data",
-          "status": "gap",
-          "note": "not backed up (disposable by design); the preprod volume must never be a restore source or target for prod"
+          "name": "webhook integration contract",
+          "status": "planned",
+          "note": "the fixed pre-backup webhook contract: zerobyte POSTs internally to http://santa:3000/api/v1/backup/snapshot over a shared Docker network (santa answers as santa:3000 on caddy_public); zerobyte needs WEBHOOK_ALLOWED_ORIGINS=http://santa:3000 (env change + restart) and WEBHOOK_TIMEOUT >=60s pending post-deploy measurement; the request carries Authorization: Bearer <SNAPSHOT_HOOK_TOKEN>; the app-side token comes from the OpenBao path secret/santa/prod/backup (field hook_secret), delivered to the app as SNAPSHOT_HOOK_TOKEN and fail-closed when unset; the endpoint runs db.backup() to a temp file with fsync + atomic rename and gates on PRAGMA integrity_check; the token value and the zerobyte-side header-injection step stay out of this PR — staging the secret is a pre-apply owner/operator action (still open); for cold-copy hooks, a failed post-backup start hook leaves the app stopped: zerobyte marks the run as a warning and the alert is closed only after the container is verified running again"
+        },
+        {
+          "name": "apply precondition (Backup auto-sync)",
+          "status": "planned",
+          "note": "the merge-is-inert risk is RESOLVED: the owner chose disable-auto-redeploy-first and the coordinator changed only the Backup sync's redeployPolicy from running to never at 2026-12-20T00:42Z, verified live (sync id 22dede6a-b271-4f27-a422-fc5664c7f876): autoSync true, syncInterval 5 minutes, redeployAfterSync false, pullImageAfterSync false, branch main, lastSyncCommit 462863c1b4be94c22665c18f5c95a1e71ecf1279, zero core-setting mismatches, project running, no sync or redeploy triggered; the earlier 00:40Z read had shown redeployPolicy running, which is what made a merge able to apply the santa provisioning entries (including restic init) on its own; with the policy at never, a merge may still sync files automatically but the zerobyte provisioning applies only after a separate explicit owner manual redeploy while the policy remains never"
+        },
+        {
+          "name": "freshness reporting and alerting",
+          "status": "planned",
+          "note": "concretely specified, owner decisions pending: run failures/warnings route through zerobyte's per-schedule notification system, but the only live destination (discord) is in error state (DNS lookup failure, last checked 2026-12-18) and must be repaired or replaced first; the staleness threshold is cadence-aware — 26 hours fits the nightly candidates, roughly 7 hours the optional 6-hour peak-season cadence; the daily ofelia probe (the homelab's JobScheduler already runs a nightly restic check inside the zerobyte container) reads the newest santa snapshot and alerts past the threshold; its credential is first a no-zerobyte-API option — read-only restic access with the repository password held in OpenBao — and only if the owner chooses API-based probing a dedicated read-only zerobyte API key with expiry and rotation stored via secret/tooling/; the ops-data freshness cadence starts once a schedule exists"
         }
       ]
     },
@@ -614,14 +709,20 @@
     }
   },
   "verification": {
-    "date": "2026-12-19",
+    "date": "2026-12-20",
     "sources": [
       {
         "kind": "repo",
         "label": "application repository",
         "location": "nyancol/secret-santa",
         "ref": "64654a0efd3c39660656a0a124e85cdc64982880",
-        "detail": "main HEAD at verification: compose files, Dockerfile, prod entrypoint, workflows, ops skills, .env.sample"
+        "detail": "main HEAD, re-read 2026-12-20 from a fresh clone: compose files, Dockerfile, prod entrypoint, workflows, ops skills (including the stale ops-data backup runbook), .env.sample"
+      },
+      {
+        "kind": "repo",
+        "label": "backup procedure template",
+        "location": "nyancol/app-factory",
+        "detail": "docs/backup-procedure.md in this repository — the reusable procedure that operations.backup instantiates"
       },
       {
         "kind": "repo",
@@ -633,7 +734,7 @@
         "kind": "api",
         "label": "Arcane GitOps syncs and project runtime",
         "location": "arcane.patates.club",
-        "detail": "read-only with fresh AppRole credentials: GET /api/agents/0/gitops/syncs, GET /api/agents/0/projects/{id}/runtime, GET /api/version (v3.3.1); no sync, redeploy or mutation"
+        "detail": "read-only, fresh AppRole credentials, v3.3.1; no sync, redeploy or mutation. Re-read 2026-12-20T00:40Z: Backup sync 22dede6a-b271-4f27-a422-fc5664c7f876 autoSync true, syncInterval 5, redeployPolicy running, redeployAfterSync false, pullImageAfterSync false, lastSyncCommit 462863c1b4be94c22665c18f5c95a1e71ecf1279. Policy-change re-read 00:42Z: redeployPolicy now never, core settings verified unchanged, project running"
       },
       {
         "kind": "api",
@@ -650,8 +751,14 @@
       {
         "kind": "live_config",
         "label": "zerobyte backup inventory",
-        "location": "/var/lib/zerobyte/data/zerobyte.db (read-only copy via the container)",
-        "detail": "repositories, volumes, schedules and task history inspected read-only on 2026-12-20; no Secret Santa repository, volume, schedule or task exists and the santa volume is not mounted into the container"
+        "location": "/var/lib/zerobyte/data/zerobyte.db (fresh consistent read-only copy via docker cp, opened read-only)",
+        "detail": "repositories, volumes, schedules (cron, retention, retries, include paths) and the full task history re-inspected read-only on 2026-12-20 (two consistent copies the same day, last at 00:21Z); no Secret Santa repository, volume, schedule or task row exists"
+      },
+      {
+        "kind": "live_config",
+        "label": "zerobyte and santa container mounts",
+        "location": "docker inspect (read-only) on the homelab host",
+        "detail": "zerobyte mounts only the Caddy/Immich/LGTM/Places/Pocket-ID/VaultWarden data paths plus the provisioning file; the prod santa service mounts secret-santa_secret-santa-data rw at /data and the host playlist directory read-only at /data/playlist; the volume content holds app.db (+-wal/-shm) and /data/ads (read 2026-12-20)"
       },
       {
         "kind": "endpoint",

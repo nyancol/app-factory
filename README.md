@@ -47,6 +47,11 @@ docs/
   manifest.md                      manifest semantics, environment model,
                                    references vs embedded content, statuses,
                                    onboarding lifecycle
+  backup-procedure.md              reusable backup/restore procedure
+                                   (inventory, consistency method, API-based
+                                   creation, schedule/retention decision,
+                                   restore verification) — santa instantiates
+                                   it first
 schemas/
   app-manifest.schema.json         the manifest JSON Schema (draft 2020-12)
 apps/
@@ -96,6 +101,11 @@ makes the self-test cross-check the schema against the reference draft
 - Cross-field consistency — KV prefix vs slug/environment, Pocket-ID client
   KV paths, role/policy naming, OIDC callback under origin.
 - `gap` entries must explain themselves with a note.
+- Backup evidence rules — a recorded cron must be a five-field cron
+  expression; every `current` backup claim (schedule, retention, restore,
+  coverage) must carry the fact that makes it verifiable **and its evidence
+  references**; a rehearsed restore flag requires recorded rehearsal
+  evidence.
 
 All of these rules are slug-relative: the second (`brick`) and third
 (`places`) manifests pass the same schema and the same semantic checks as the
@@ -111,7 +121,12 @@ The repository carries the charter plus three application manifests:
 - `santa` (Secret Santa) — the first manifest, verified read-only on
   2026-12-19/20 against the application repository, the deployment desired
   state, the live Arcane API, OpenBao metadata (paths only), Pocket-ID client
-  metadata (names/callbacks only) and the live prod health endpoint.
+  metadata (names/callbacks only), the live prod health endpoint, the zerobyte
+  backup inventory and the container mount lists. Its `operations.backup` is
+  the first instantiation of the reusable backup procedure
+  ([`docs/backup-procedure.md`](docs/backup-procedure.md)): the concrete
+  santa coverage/schedule/retention/restore design, recorded honestly as
+  gap/planned because no santa snapshot exists yet.
 - `brick` (Brick Master Tracker) — the second manifest, verified read-only on
   2026-12-20 with the same method (plus the zerobyte backup inventory). It is
   the proof that the format generalizes: different slug, repository, origins,

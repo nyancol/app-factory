@@ -1,0 +1,52 @@
+{
+  "$schema": "../../../schemas/app-manifest.schema.json",
+  "manifest_version": 1,
+  "application": {
+    "slug": "example",
+    "name": "Example App",
+    "repository": "nyancol/example-app",
+    "owners": [{ "kind": "github", "id": "nyancol" }]
+  },
+  "environments": {
+    "prod": {
+      "status": "planned",
+      "secrets": {
+        "openbao": {
+          "kv_mount": "secret",
+          "kv_prefix": "example/prod",
+          "sources": [
+            { "name": "app", "fields": ["app_origin", "session_secret"], "status": "planned" }
+          ]
+        }
+      }
+    }
+  },
+  "operations": {
+    "backup": {
+      "status": "current",
+      "note": "claims live coverage",
+      "retention": {
+        "status": "current",
+        "evidence": [
+          {
+            "repository": "nyancol/example-app",
+            "path": "backup-verification/2026-12-20.md",
+            "note": "live-scheduler read record"
+          }
+        ],
+        "note": "claims the live retention was read without recording what it is"
+      }
+    }
+  },
+  "verification": {
+    "date": "2026-12-20",
+    "sources": [
+      {
+        "kind": "doc",
+        "label": "onboarding plan",
+        "location": "docs/manifest.md",
+        "detail": "fixture: a current retention without the verified policy is rejected"
+      }
+    ]
+  }
+}

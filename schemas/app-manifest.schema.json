@@ -688,7 +688,7 @@
           "$ref": "#/$defs/operation"
         },
         "backup": {
-          "$ref": "#/$defs/operation"
+          "$ref": "#/$defs/backup_operation"
         },
         "rotation": {
           "$ref": "#/$defs/operation"
@@ -751,6 +751,204 @@
         },
         "reference": {
           "$ref": "#/$defs/reference"
+        }
+      }
+    },
+    "backup_operation": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The backup operation: everything the generic operation carries plus structured, optional coverage/schedule/retention/restore sub-blocks (see docs/backup-procedure.md). A manifest may describe backup with detail[] items alone (brick and places do); both shapes validate side by side. status=current only with fresh snapshot evidence — never for designed-but-unimplemented coverage.",
+      "required": ["status"],
+      "properties": {
+        "status": {
+          "$ref": "#/$defs/status"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 1024
+        },
+        "evidence": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/reference"
+          }
+        },
+        "detail": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/operation_item"
+          }
+        },
+        "coverage": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "$ref": "#/$defs/backup_coverage_item"
+          }
+        },
+        "schedule": {
+          "$ref": "#/$defs/backup_schedule"
+        },
+        "retention": {
+          "$ref": "#/$defs/backup_retention"
+        },
+        "restore": {
+          "$ref": "#/$defs/backup_restore"
+        }
+      }
+    },
+    "backup_coverage_item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "status"],
+      "description": "One application data store and whether a backup covers it. status=current requires a fresh snapshot that contains the include set (verified on the manifest's verification date); status=planned is designed coverage not yet implemented; status=gap is uncovered or unverified data. include paths are volume- or store-relative and name the verified, application-consistent snapshot set (for SQLite, the consistent snapshot file produced by the app's snapshot step — a live file copy of db + WAL/SHM is not application-consistent; -shm is rebuildable and never a required backup input). A current item must record its store and include set (enforced by tools/validate.py).",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "status": {
+          "$ref": "#/$defs/status"
+        },
+        "store": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "Where the data lives (docker volume, host directory, service), non-secret."
+        },
+        "include": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "type": "string",
+            "pattern": "^/",
+            "maxLength": 256,
+            "description": "Volume/store-relative files or directories a snapshot must contain."
+          }
+        },
+        "disposable": {
+          "type": "boolean",
+          "description": "true = the data may be lost without restoring the application (dev, disposable preview data) — never a restore source or target for prod; false = must be preserved."
+        },
+        "evidence": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/reference"
+          },
+          "description": "Where the fresh-snapshot verification lives (snapshot id/age read, run record) — required when status is current."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 512
+        }
+      }
+    },
+    "backup_schedule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status"],
+      "description": "Backup scheduling. status=current only when the schedule was read from the live scheduler; planned = proposed values awaiting owner action. tools/validate.py syntax-checks cron as a five-field expression and requires a current schedule to record its verified cron, name and evidence.",
+      "properties": {
+        "status": {
+          "$ref": "#/$defs/status"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Schedule name in the live scheduler (when current)."
+        },
+        "cron": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Five-field cron expression in the scheduler's timezone."
+        },
+        "timezone": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "IANA timezone the scheduler evaluates the cron in."
+        },
+        "evidence": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/reference"
+          },
+          "description": "Where the live-scheduler read lives (API read record, scheduler export) — required when status is current."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 512
+        }
+      }
+    },
+    "backup_retention": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status"],
+      "description": "Snapshot retention. status=current only when read from the live scheduler; policy is expressed in the scheduler's own vocabulary (e.g. 'keep last 10'). A current retention must record its verified policy and evidence (enforced by tools/validate.py).",
+      "properties": {
+        "status": {
+          "$ref": "#/$defs/status"
+        },
+        "policy": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "retries": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "Retry behavior on failed runs (non-secret counts and delays)."
+        },
+        "evidence": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/reference"
+          },
+          "description": "Where the live-scheduler read lives — required when status is current."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 512
+        }
+      }
+    },
+    "backup_restore": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status"],
+      "description": "Restore capability. status=current only after a verified restore against a real snapshot; the stop/restore/start/verify sequence stays abstract — the canonical runbook lives in the owning repository and is referenced, never embedded. Rehearsals (temp volume + scratch container) come before any trusted restore: rehearsed=true requires recorded rehearsal evidence (evidence references), and a current restore requires rehearsed=true (both enforced by tools/validate.py).",
+      "properties": {
+        "status": {
+          "$ref": "#/$defs/status"
+        },
+        "runbook": {
+          "$ref": "#/$defs/reference"
+        },
+        "procedure": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "The restore sequence in the abstract (steps and checks, non-secret), mirroring the referenced runbook."
+        },
+        "rehearsed": {
+          "type": "boolean",
+          "description": "true only after a verified rehearsal (restore into a temp volume, integrity check, health check) against a real snapshot."
+        },
+        "evidence": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/reference"
+          },
+          "description": "Where and when the rehearsal evidence lives (runbook section, run record, report) — required when rehearsed is true."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 512
         }
       }
     },
