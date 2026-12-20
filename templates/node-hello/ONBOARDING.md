@@ -19,6 +19,30 @@ Canonical references this checklist links instead of duplicating:
 | Arcane sync + redeploy | `selfhosted-deployments` → `.agents/skills/arcane/SKILL.md` |
 | Tunnel/Caddy exposure | `selfhosted-deployments` → `ReverseProxy/TUNNEL.md` |
 
+## The shipped agent skills
+
+The template is born with the base ops skill set the three reference apps
+(santa, brick, places) all carry — `app/.agents/skills/`, landed in the new
+checkout by `new-app.sh` with the placeholder substituted:
+
+| Skill | Purpose |
+|---|---|
+| `.agents/skills/ops` | Router: family conventions (secret rules, exit codes, ownership gates) + the index of the runbooks below |
+| `.agents/skills/dev-env` | Dev run via the `with-<slug>-dev` launcher — AppRole login → fetch → revoke → exec, no `.env.dev` |
+| `.agents/skills/ops-data` | Backup snapshot endpoint + zerobyte volume backups; restore only on explicit owner order |
+| `.agents/skills/ops-observe` | RED-signal observability via the LGTM stack, read-only |
+| `.agents/skills/ops-preview` | Single preprod slot claim + green verification (agent: verify-only) |
+| `.agents/skills/ops-incident` | Prod watch + git-revert rollback (explicit order only) |
+| `.agents/skills/ops-runner` | Self-hosted github-runner health watch, read-only |
+| `.agents/skills/ops-ship` | Monthly patching inspection + version cut (release PR + tag, human applies) |
+
+They are **generic operator material**: every app name, host, container and
+KV path in them is still the `hello` placeholder. Specializing them is part
+of onboarding (step 1). The base set deliberately does not carry the
+OpenSpec skill pack (adopted by santa and brick, not places) or the
+per-app preprod helper scripts — both are copy-in decisions, recorded as
+such when the app needs them.
+
 Decide once, up front (everything else derives from these):
 
 - **slug** (lowercase, e.g. `myapp`) — drives the KV prefixes
@@ -46,6 +70,10 @@ Decide once, up front (everything else derives from these):
       structure: health endpoint, backup webhook, loader, OIDC skeleton,
       JSON logs, graceful shutdown. `.env.example` stays the env contract
       (field names only).
+- [ ] Specialize the shipped skills in `.agents/skills/` — replace the
+      `hello` placeholder with the app's names, hosts, containers and KV
+      paths, and delete or mark what is not yet true (a runbook that lies
+      is worse than a gap).
 
 ## 2. Application repository
 
@@ -202,6 +230,9 @@ stages, in the proven order:
       contents). The separate freshness probe is deferred platform-wide by
       owner decision — run-failure alerting is the live channel.
 - [ ] **Restore rehearsal**: yearly after the first, on owner order.
+- [ ] **Keep the skills honest**: the `.agents/skills/` runbooks are the
+      day-2 contract — when reality changes (ports, thresholds, scripts),
+      update them in the same change.
 - [ ] **Keep the manifest current**: statuses flip with fresh dated
       evidence, gaps stay visible until closed, and `operations.build`/
       `release`/`observability` follow the app as it grows (the template's

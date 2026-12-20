@@ -166,7 +166,9 @@ shutdown, and the compliant container story (multi-stage pinned non-root
 image, healthcheck, compose with the shared external networks and an
 env-driven `PORT`). It ships an example manifest (placeholder `hello`
 values, validated by the same schema and validator, but not a registered
-application under `apps/`), the `new-app.sh` scaffolder, and the
+application under `apps/`), the base agent-skills set (`.agents/skills/` —
+the ops runbooks the three reference apps share, generic with the
+placeholder in place), the `new-app.sh` scaffolder, and the
 [`ONBOARDING.md`](templates/node-hello/ONBOARDING.md) checklist that walks
 the full factory flow for a new app — identity, secrets, OIDC clients,
 manifest registration, backup rollout, exposure, Arcane deploy and the

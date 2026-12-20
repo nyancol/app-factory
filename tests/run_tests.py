@@ -1109,6 +1109,14 @@ class TemplateTests(unittest.TestCase):
             ".github/workflows/ci.yml",
             "test/smoke.test.mjs",
             "README.md",
+            ".agents/skills/ops/SKILL.md",
+            ".agents/skills/dev-env/SKILL.md",
+            ".agents/skills/ops-data/SKILL.md",
+            ".agents/skills/ops-observe/SKILL.md",
+            ".agents/skills/ops-preview/SKILL.md",
+            ".agents/skills/ops-incident/SKILL.md",
+            ".agents/skills/ops-runner/SKILL.md",
+            ".agents/skills/ops-ship/SKILL.md",
         ]
         for relative in required:
             self.assertTrue((TEMPLATE_PAYLOAD / relative).is_file(), f"missing: {relative}")

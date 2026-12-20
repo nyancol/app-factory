@@ -25,6 +25,10 @@ Zero npm dependencies — Node's standard library, `node:http` and
   handling, graceful shutdown (SIGTERM/SIGINT), multi-stage non-root
   Dockerfile with a healthcheck, compose with the shared external networks
   and an env-driven `PORT`.
+- `.agents/skills/` — the base ops runbooks every App Factory app is born
+  with (router, dev-env, data, observe, preview, incident, runner, ship),
+  still speaking the template placeholder — specialize them to the app
+  during onboarding.
 
 ## Local development
 
