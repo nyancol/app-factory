@@ -406,9 +406,10 @@ class ValidatorTests(unittest.TestCase):
         self.assertEqual(backup["status"], "current")
         self.assertTrue(backup.get("note"))
         self.assertIn("8b99dac966eb", backup["note"])
-        self.assertIn("Remaining gaps: the playlist host directory is excluded (owner-accepted exposure)", backup["note"])
-        self.assertIn("test/assignment and probe design await owner approval", backup["note"])
-        self.assertIn("no production restore has run; future restores require explicit owner order", backup["note"])
+        self.assertIn("Remaining gaps: the playlist host directory is excluded (accepted exposure)", backup["note"])
+        self.assertIn("warning/failure alerting is current (destination id 1 test 200/healthy", backup["note"])
+        self.assertIn("the separate 26-hour freshness probe is deferred by owner decision (not approved or planned)", backup["note"])
+        self.assertIn("no production restore has run; future restores require owner order", backup["note"])
         # every must-preserve store is recorded, with the app-consistent
         # snapshot set (not a live WAL file copy) and disposable flags
         coverage = {item["name"]: item for item in backup["coverage"]}
@@ -450,10 +451,20 @@ class ValidatorTests(unittest.TestCase):
         self.assertTrue(backup["restore"].get("evidence"))
         self.assertIn("scratch rehearsal passed", backup["restore"]["note"])
         self.assertIn("no production restore", backup["restore"]["note"])
-        # the owner decisions of 2026-12-20 are now live: candidate A is
-        # the enabled santa schedule and retention, the app-consistent
-        # snapshot method is current, and the playlist exposure stays an
-        # explicitly accepted gap
+        # monitoring: warning/failure alerting is current; start/success
+        # are intentionally silent; the separate freshness probe is a
+        # deferred gap by owner decision (not approved or planned)
+        alerting = {i["name"]: i for i in backup["detail"]}["notification alerting"]
+        self.assertEqual(alerting["status"], "current")
+        self.assertIn("scheduleId 7 / destinationId 1", alerting["note"])
+        self.assertIn("notifyOnWarning=true, notifyOnFailure=true", alerting["note"])
+        self.assertIn("notifyOnSuccess=false (start/success intentionally silent)", alerting["note"])
+        probe = {i["name"]: i for i in backup["detail"]}["freshness probe"]
+        self.assertEqual(probe["status"], "gap")
+        self.assertIn("deferred gap by owner decision", probe["note"])
+        self.assertIn("not approved or planned implementation", probe["note"])
+        # the santa schedule/retention and the playlist exposure are the
+        # 2026-12-20 owner decisions, now live and coordinator-reviewed
         schedule = backup["schedule"]
         self.assertEqual(schedule["cron"], "40 03 * * *")
         self.assertEqual(schedule["timezone"], "Europe/Paris")

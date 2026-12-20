@@ -468,14 +468,13 @@ state on 2026-12-20:
   per the coordinator's evidence review. Candidates B (long tail)
   and C (peak-season 6-hour add-on) were not taken; the freshness threshold
   stays 26 h under this cadence.
-- **Monitoring:** planned and explicitly open — the owner keeps Discord
-  (destination id 1 is enabled but its status is `error` from the
-  2026-12-18 Docker DNS failure; a fresh nslookup resolves discord.com), job
-  `8WfAP7pV` has no notification assignments yet, and no test notification
-  or config change has been sent; the test/assignment and the daily ofelia
-  freshness-probe design (standing read-only credential as the no-API
-  option) await explicit owner approval, with the cadence-aware threshold
-  (26 h nightly).
+- **Monitoring:** job warning/failure outcome alerting is **current** — the
+  approved Discord destination id 1 test returned HTTP 200 at
+  2026-12-20T11:24:31Z with read-back status=healthy and lastError=null,
+  and the assignment verified Santa scheduleId 7 / destinationId 1 with
+  warning+failure on and start/success intentionally silent; the separate
+  26-hour freshness probe is a **deferred gap by owner decision** (not
+  approved or planned implementation).
 - **Restore:** the scratch restore rehearsal passed (2026-12-20) —
   `integrity_check` ok before boot, health HTTP 200 with db ok, 14 users and
   1 event counted only, scratch container/volume/temp dirs removed, prod
@@ -647,24 +646,30 @@ the files if they are ever lost).
 **Still open (explicitly open after the rollout — owner approval/order
 required):**
 
-6. **Notification test/assignment and freshness-probe design — explicitly
-   open:** the owner keeps Discord; destination id 1 is enabled but its
-   status is `error` (the 2026-12-18 Docker DNS failure) and a fresh
-   nslookup resolves discord.com, so the destination is expected to
-   recover; job `8WfAP7pV` has no notification assignments and no test
-   notification or config change has been sent. Sending a test
-   notification, assigning the santa schedule's failure/warning events,
-   and the daily ofelia freshness-probe design (standing read-only
-   credential as the no-API option) and the 26-hour threshold still await
-   explicit owner approval. For cold-copy hooks, treat a failed
-   post-backup start hook as an alert the on-call closes only after the
-   container is verified running again.
-7. **OpenBao platform backup design — approved, implementation open:** a
+6. **Notification test/assignment — done (2026-12-20), alerting current:**
+   the approved Discord destination id 1 test returned HTTP 200 at
+   11:24:31Z with read-back status=healthy and lastError=null (the
+   destination recovered after the 2026-12-18 DNS failure; the owner keeps
+   Discord), and the assignment PUT returned 200 with GET verifying Santa
+   scheduleId 7 / destinationId 1 — notifyOnStart=false,
+   notifyOnSuccess=false (start/success intentionally silent),
+   notifyOnWarning=true, notifyOnFailure=true. Selfhosted PR #15 merged
+   11:24:33Z as `ab6351ef810d431d849c1f54efa5d6c60b64ed7c`. The job's
+   warning/failure outcomes now alert through this destination. For
+   cold-copy hooks, a failed post-backup start hook stays an alert the
+   on-call closes only after the container is verified running again.
+7. **Freshness probe — deferred by owner decision:** the separate 26-hour
+   freshness probe was deferred by the owner — not approved and not
+   planned implementation; its on-record design would first use a
+   no-zerobyte-API option (read-only restic access with the repository
+   password held in OpenBao). This deferral is separate from the OpenBao
+   platform monitoring decision.
+8. **OpenBao platform backup design — approved, implementation open:** a
    separate OpenBao platform backup design task was approved on
    2026-12-20; OpenBao platform coverage itself remains a **gap** (no
    OpenBao volume in the backup inventory) and no live implementation is
    approved or performed.
-8. **Credential cleanup — pending owner confirmation:** revoke the
+9. **Credential cleanup — pending owner confirmation:** revoke the
    short-lived zerobyte API key in zerobyte Settings, delete the
    `secret/tooling/zerobyte-admin` entry, and withdraw the temporary
    super-operator read grant; none of these has been confirmed as done.
