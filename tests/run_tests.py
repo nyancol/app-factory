@@ -96,6 +96,21 @@ EXPECTED_FAILURES = {
     "backup-coverage-gap-without-note.json": [
         "status 'gap' requires a 'note'",
     ],
+    "backup-current-coverage-without-include.json": [
+        "a 'current' backup coverage item must record its verified store and include set",
+    ],
+    "backup-current-schedule-without-name.json": [
+        "a 'current' backup schedule must record its verified schedule name",
+    ],
+    "backup-current-retention-without-policy.json": [
+        "a 'current' backup retention must record the verified policy",
+    ],
+    "backup-current-restore-not-rehearsed.json": [
+        "a 'current' restore claim requires rehearsal evidence",
+    ],
+    "backup-restore-rehearsed-without-evidence.json": [
+        "rehearsed: true requires rehearsal evidence references",
+    ],
 }
 
 
@@ -363,25 +378,25 @@ class ValidatorTests(unittest.TestCase):
                 f"places {env_key} callback must be on its own origin",
             )
 
-    def test_santa_backup_records_the_procedure_without_claiming_coverage(self):
-        """Santa's backup block must carry the concrete designed procedure
-        (coverage, schedule, retention, restore) while claiming nothing live:
-        PR #1 verified no santa backup exists, so no coverage/schedule/
-        retention/restore node may say current and rehearsed must stay false
-        until a fresh snapshot and a real rehearsal prove otherwise."""
+    def test_santa_backup_invariants_and_dated_gap(self):
+        """Santa's backup block carries the concrete designed procedure while
+        claiming nothing live. This pins the 2026-12-20 verified reality
+        (no santa backup exists in zerobyte — re-verified read-only three
+        times that day); a future evidence-backed rollout updates this
+        assertion together with fresh evidence, and the validator's evidence
+        rules below keep any future 'current' claim checkable, so the gap
+        never has to be unfrozen by weakening the checks."""
         santa = json.loads(REAL_MANIFEST.read_text())
         backup = santa["operations"]["backup"]
         self.assertEqual(backup["status"], "gap")
         self.assertTrue(backup.get("note"))
-        for pointer, node in validator.iter_nodes(backup):
-            if node.get("status") == "current":
-                self.fail(f"backup block must claim no live coverage, but {pointer} is current")
-        # every must-preserve store is recorded with its crash-consistent
-        # include set, and every gap explains itself
+        # every must-preserve store is recorded, with the app-consistent
+        # snapshot set (not a live WAL file copy) and disposable flags
         coverage = {item["name"]: item for item in backup["coverage"]}
-        db_item = coverage["prod SQLite database"]
-        self.assertEqual(db_item["include"], ["/app.db", "/app.db-shm", "/app.db-wal"])
+        db_item = coverage["prod consistent snapshot"]
+        self.assertEqual(db_item["include"], ["/app-backup.db"])
         self.assertFalse(db_item["disposable"])
+        self.assertIn("integrity_check", db_item["note"])
         self.assertEqual(coverage["prod ad media"]["include"], ["/ads"])
         self.assertFalse(coverage["prod playlist (host directory)"]["disposable"])
         self.assertTrue(coverage["preprod volume"]["disposable"])
@@ -389,16 +404,65 @@ class ValidatorTests(unittest.TestCase):
         for item in backup["coverage"]:
             if item["status"] == "gap":
                 self.assertTrue(item.get("note"), f"gap coverage {item['name']!r} needs a note")
-        # schedule, retention and restore are proposed, never live
+        # schedule, retention and restore are candidates pending explicit
+        # owner decisions, never presumed standards
         self.assertEqual(backup["schedule"]["status"], "planned")
         self.assertEqual(backup["retention"]["status"], "planned")
         self.assertEqual(backup["restore"]["status"], "planned")
         self.assertFalse(backup["restore"]["rehearsed"])
         self.assertTrue(backup["restore"].get("runbook"))
-        # the block still validates (the same validator accepted the manifest)
+        # the honest state satisfies every evidence rule the validator applies
         errors = []
         validator.semantic_checks(santa, errors)
         self.assertEqual(errors, [])
+
+    def test_backup_current_claims_require_evidence(self):
+        """The evidence invariants: a 'current' schedule needs its verified
+        cron AND name, a 'current' retention its verified policy, a 'current'
+        restore rehearsed=true, a 'current' coverage item its verified store
+        and include set, and rehearsed=true requires recorded rehearsal
+        evidence. A fully evidenced current block passes."""
+        base = json.loads((FIXTURES_VALID / "minimal.json").read_text())
+
+        def with_backup(backup):
+            manifest = json.loads(json.dumps(base))
+            manifest["operations"] = {"backup": backup}
+            errors = []
+            validator.semantic_checks(manifest, errors)
+            return errors
+
+        def expect_rule(backup, substring):
+            errors = with_backup(backup)
+            self.assertTrue(
+                any(substring in message for _, message in errors),
+                f"expected {substring!r} in {[m for _, m in errors]}",
+            )
+
+        expect_rule(
+            {"status": "gap", "note": "n", "schedule": {"status": "current", "cron": "40 03 * * *"}},
+            "a 'current' backup schedule must record its verified schedule name",
+        )
+        expect_rule(
+            {"status": "gap", "note": "n", "retention": {"status": "current"}},
+            "a 'current' backup retention must record the verified policy",
+        )
+        expect_rule(
+            {"status": "gap", "note": "n", "restore": {"status": "current", "rehearsed": False}},
+            "a 'current' restore claim requires rehearsal evidence",
+        )
+        expect_rule(
+            {"status": "gap", "note": "n", "restore": {"status": "planned", "rehearsed": True}},
+            "rehearsed: true requires rehearsal evidence references",
+        )
+        expect_rule(
+            {"status": "current", "note": "n",
+             "coverage": [{"name": "db", "status": "current"}]},
+            "a 'current' backup coverage item must record its verified store and include set",
+        )
+        # the positive case: a fully evidenced current backup block passes
+        evidenced = json.loads((FIXTURES_VALID / "backup-evidenced.json").read_text())
+        self.assertEqual(errors_for(FIXTURES_VALID / "backup-evidenced.json"), [])
+        self.assertEqual(with_backup(evidenced["operations"]["backup"]), [])
 
     def test_backup_cron_values_are_five_field_expressions(self):
         """Recorded cron values must be five-field cron expressions (shape

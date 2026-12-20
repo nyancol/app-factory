@@ -181,9 +181,10 @@ not a statement about today.
   operation additionally supports structured, optional `coverage[]` (one item
   per data store, with its include set and disposable flag), `schedule` (cron
   + timezone), `retention` and `restore` (runbook reference, abstract
-  sequence, rehearsed flag) sub-blocks; the other operations and both backup
-  shapes validate side by side. The reusable procedure behind the structured
-  blocks is [`docs/backup-procedure.md`](backup-procedure.md).
+  sequence, rehearsed flag, rehearsal `evidence` references) sub-blocks; the
+  other operations and both backup shapes validate side by side. The reusable
+  procedure behind the structured blocks is
+  [`docs/backup-procedure.md`](backup-procedure.md).
 - `verification` — `date` and `sources[]` (kind `repo`/`api`/`endpoint`/
   `live_config`/`doc`, label, location, ref, detail).
 
@@ -199,8 +200,11 @@ Cross-field consistency rules enforced beyond the schema:
   path.
 - `gap` entries must have a `note` (the rule reaches into the backup
   sub-blocks: a `gap` coverage item must explain itself too).
-- a recorded backup `schedule.cron` must be a five-field cron expression, and
-  a `current` backup schedule must carry its verified cron.
+- backup evidence rules: a recorded backup `schedule.cron` must be a
+  five-field cron expression; every `current` backup claim must carry the
+  fact that makes it verifiable (schedule: cron + name; retention: policy;
+  restore: `rehearsed: true`; coverage item: store + include set); and a
+  rehearsed restore requires recorded rehearsal `evidence` references.
 
 ## Validation
 

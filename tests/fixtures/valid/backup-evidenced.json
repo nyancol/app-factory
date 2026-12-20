@@ -1,0 +1,73 @@
+{
+  "$schema": "../../../schemas/app-manifest.schema.json",
+  "manifest_version": 1,
+  "application": {
+    "slug": "example",
+    "name": "Example App",
+    "repository": "nyancol/example-app",
+    "owners": [{ "kind": "github", "id": "nyancol" }]
+  },
+  "environments": {
+    "prod": {
+      "status": "current",
+      "secrets": {
+        "openbao": {
+          "kv_mount": "secret",
+          "kv_prefix": "example/prod",
+          "sources": [
+            { "name": "app", "fields": ["app_origin", "session_secret"], "status": "planned" }
+          ]
+        }
+      }
+    }
+  },
+  "operations": {
+    "backup": {
+      "status": "current",
+      "note": "positive case: every current claim carries the fact that makes it verifiable",
+      "coverage": [
+        {
+          "name": "prod database snapshot",
+          "status": "current",
+          "store": "docker volume example-data, snapshot file /data/app-backup.db",
+          "include": ["/app-backup.db"],
+          "disposable": false,
+          "note": "app-consistent snapshot, verified fresh on the verification date"
+        }
+      ],
+      "schedule": {
+        "status": "current",
+        "name": "example-backup-to-pi",
+        "cron": "40 03 * * *",
+        "timezone": "Europe/Paris"
+      },
+      "retention": {
+        "status": "current",
+        "policy": "keep last 10"
+      },
+      "restore": {
+        "status": "current",
+        "procedure": "stop, restore into temp volume, integrity check, place, start, health check",
+        "rehearsed": true,
+        "evidence": [
+          {
+            "repository": "nyancol/example-app",
+            "path": ".agents/skills/ops-data/SKILL.md",
+            "note": "rehearsal record section with date and verdict"
+          }
+        ]
+      }
+    }
+  },
+  "verification": {
+    "date": "2026-12-20",
+    "sources": [
+      {
+        "kind": "live_config",
+        "label": "scheduler read",
+        "location": "backup scheduler",
+        "detail": "schedule, retention and newest snapshot read from the live system; rehearsal record inspected"
+      }
+    ]
+  }
+}

@@ -803,7 +803,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["name", "status"],
-      "description": "One application data store and whether a backup covers it. status=current requires a fresh snapshot that contains the include set (verified on the manifest's verification date); status=planned is designed coverage not yet implemented; status=gap is uncovered or unverified data. include paths are volume- or store-relative and, for SQLite, the crash-consistent set (db + -wal + -shm).",
+      "description": "One application data store and whether a backup covers it. status=current requires a fresh snapshot that contains the include set (verified on the manifest's verification date); status=planned is designed coverage not yet implemented; status=gap is uncovered or unverified data. include paths are volume- or store-relative and name the verified, application-consistent snapshot set (for SQLite, the consistent snapshot file produced by the app's snapshot step — a live file copy of db + WAL/SHM is not application-consistent; -shm is rebuildable and never a required backup input). A current item must record its store and include set (enforced by tools/validate.py).",
       "properties": {
         "name": {
           "type": "string",
@@ -897,7 +897,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["status"],
-      "description": "Restore capability. status=current only after a verified restore against a real snapshot; the stop/restore/start/verify sequence stays abstract — the canonical runbook lives in the owning repository and is referenced, never embedded. Rehearsals (temp volume + scratch container) come before any trusted restore and rehearsal evidence is what flips rehearsed to true.",
+      "description": "Restore capability. status=current only after a verified restore against a real snapshot; the stop/restore/start/verify sequence stays abstract — the canonical runbook lives in the owning repository and is referenced, never embedded. Rehearsals (temp volume + scratch container) come before any trusted restore: rehearsed=true requires recorded rehearsal evidence (evidence references), and a current restore requires rehearsed=true (both enforced by tools/validate.py).",
       "properties": {
         "status": {
           "$ref": "#/$defs/status"
@@ -913,6 +913,14 @@
         "rehearsed": {
           "type": "boolean",
           "description": "true only after a verified rehearsal (restore into a temp volume, integrity check, health check) against a real snapshot."
+        },
+        "evidence": {
+          "type": "array",
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/reference"
+          },
+          "description": "Where and when the rehearsal evidence lives (runbook section, run record, report) — required when rehearsed is true."
         },
         "note": {
           "type": "string",
