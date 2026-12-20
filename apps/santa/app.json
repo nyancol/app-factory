@@ -730,7 +730,7 @@
         {
           "name": "notification alerting",
           "status": "current",
-          "note": "job warning/failure outcome alerting is current: the approved Discord destination id 1 test returned HTTP 200 at 2026-12-20T11:24:31Z with read-back status=healthy and lastError=null, and the assignment PUT returned 200 with GET verifying Santa scheduleId 7 / destinationId 1 — notifyOnStart=false, notifyOnSuccess=false (start/success intentionally silent), notifyOnWarning=true, notifyOnFailure=true; selfhosted PR #15 merged 2026-12-20T11:24:33Z as ab6351ef810d431d849c1f54efa5d6c60b64ed7c"
+          "note": "job warning/failure outcome alerting is current: the approved Discord destination id 1 test returned HTTP 200 at 2026-12-20T11:24:31Z with read-back status=healthy and lastError=null, and the assignment PUT returned 200 with GET verifying Santa scheduleId 7 / destinationId 1 — notifyOnStart=false, notifyOnSuccess=false (start/success intentionally silent), notifyOnWarning=true, notifyOnFailure=true; selfhosted PR #17 merged 2026-12-20T11:29:17Z as ec26419eaacd743404d234c2fd483a71508f3636"
         },
         {
           "name": "zerobyte coverage",
@@ -777,14 +777,9 @@
           "note": "the merge-time-apply risk was resolved and the merge behaved as designed — no container redeploy and no provisioning apply while the automatic file sync updated the project files: redeployPolicy set to never at 00:42Z (owner decision, sync id 22dede6a-b271-4f27-a422-fc5664c7f876); PRs merged 00:47:49Z; file sync 00:52:34Z to 3246959f0…; re-reads 10:10Z and after the reverse-proxy recreation: still never, no santa mount or WEBHOOK_* env; the owner-approved manual apply then ran 2026-12-20 — gitops sync plus redeploy/recreate recreated the zerobyte container (8b99dac966eb…, 10:55:10Z) with the santa mount and WEBHOOK_ALLOWED_ORIGINS/WEBHOOK_TIMEOUT, and the provisioning applied (santa repository and volume live, Pi santa/config=200 and places/config=200)"
         },
         {
-          "name": "notification alerting",
-          "status": "current",
-          "note": "job warning/failure outcome alerting is current: the approved Discord destination id 1 test returned HTTP 200 at 2026-12-20T11:24:31Z with read-back status=healthy and lastError=null, and the assignment PUT returned 200 with GET verifying Santa scheduleId 7 / destinationId 1 — notifyOnStart=false, notifyOnSuccess=false (start/success intentionally silent), notifyOnWarning=true, notifyOnFailure=true; selfhosted PR #15 merged 2026-12-20T11:24:33Z as ab6351ef810d431d849c1f54efa5d6c60b64ed7c"
-        },
-        {
           "name": "freshness probe",
           "status": "gap",
-          "note": "the owner DEFERRED the separate 26-hour freshness probe — a deferred gap by owner decision, not approved or planned implementation; the design on record would first use a no-zerobyte-API option (read-only restic access with the repository password held in OpenBao) and only if the owner chooses API-based probing a dedicated read-only zerobyte API key with expiry and rotation stored via secret/tooling/, with the cadence-aware threshold at 26 h nightly"
+          "note": "the owner DEFERRED the separate 26-hour freshness probe — a deferred gap by owner decision, not approved or planned implementation; the design on record would first use a no-zerobyte-API option (read-only restic access with the repository password held outside OpenBao) and only if the owner chooses API-based probing a dedicated read-only zerobyte API key with expiry and rotation stored via secret/tooling/, with the cadence-aware threshold at 26 h nightly"
         }
       ]
     },
@@ -876,7 +871,7 @@
         "kind": "api",
         "label": "GitHub merge records",
         "location": "github.com (read-only)",
-        "detail": "app-factory PR #4 merged 00:47:49Z as cc967de7…; deployments PR #10 merged then as 3246959f0…; PR #12 (ReverseProxy public-path block) merged 10:20:52Z as 1007035…; secret-santa PR #66 merged 10:44:21Z as 56e0d82e…; selfhosted PR #15 merged 11:24:33Z as ab6351ef… (Discord test + santa assignment); app-factory OIDs are sha256 — digests in docs; the santa zerobyte entries (PR #10) are applied — live since the 10:55:10Z recreation"
+        "detail": "app-factory PR #4 merged 00:47:49Z as cc967de7…; deployments PR #10 merged then as 3246959f0…; PR #12 (ReverseProxy public-path block) merged 10:20:52Z as 1007035…; secret-santa PR #66 merged 10:44:21Z as 56e0d82e…; selfhosted PR #17 merged 11:29:17Z as ec26419… (monitoring decision: test healthy, santa warning/failure assignment); PR #15 was the attribution/API-key piece; app-factory OIDs are sha256 — digests in docs; the santa zerobyte entries (PR #10) are applied — live since the 10:55:10Z recreation"
       },
       {
         "kind": "api",
@@ -966,7 +961,7 @@
         "kind": "live_config",
         "label": "notification-inventory evidence (sanitized)",
         "location": "zerobyte (read-only reads) on the homelab host",
-        "detail": "history: destination id 1 was enabled but status=error (2026-12-18 DNS failure) ; the santa job had no assignments; activation 2026-12-20: PR #15 merged 11:24:33Z as ab6351ef…; the destination test returned HTTP 200 (read-back status=healthy, lastError=null) at 11:24:31Z, and the assignment PUT returned 200 with GET verifying Santa scheduleId 7 / destinationId 1 — notifyOnStart=false, notifyOnSuccess=false, notifyOnWarning=true, notifyOnFailure=true; webhook URLs and secret values were not read or recorded"
+        "detail": "history: destination id 1 was enabled but status=error (2026-12-18 DNS failure) and the santa job had no assignments; activation 2026-12-20: PR #17 merged 11:29:17Z as ec26419…; the destination test returned HTTP 200 (read-back status=healthy, lastError=null) at 11:24:31Z, and the assignment PUT returned 200 with GET verifying Santa scheduleId 7 / destinationId 1 — notifyOnStart=false, notifyOnSuccess=false, notifyOnWarning=true, notifyOnFailure=true; webhook URLs and secret values were not read or recorded"
       }
     ]
   }

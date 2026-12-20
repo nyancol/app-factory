@@ -406,6 +406,8 @@ class ValidatorTests(unittest.TestCase):
         self.assertEqual(backup["status"], "current")
         self.assertTrue(backup.get("note"))
         self.assertIn("8b99dac966eb", backup["note"])
+        names = [d["name"] for d in backup["detail"]]
+        self.assertEqual(len(names), len(set(names)), f"duplicated detail names: {names}")
         self.assertIn("Remaining gaps: the playlist host directory is excluded (accepted exposure)", backup["note"])
         self.assertIn("warning/failure alerting is current (destination id 1 test 200/healthy", backup["note"])
         self.assertIn("the separate 26-hour freshness probe is deferred by owner decision (not approved or planned)", backup["note"])
@@ -459,10 +461,13 @@ class ValidatorTests(unittest.TestCase):
         self.assertIn("scheduleId 7 / destinationId 1", alerting["note"])
         self.assertIn("notifyOnWarning=true, notifyOnFailure=true", alerting["note"])
         self.assertIn("notifyOnSuccess=false (start/success intentionally silent)", alerting["note"])
+        self.assertIn("PR #17 merged 2026-12-20T11:29:17Z", alerting["note"])
+        self.assertIn("ec26419eaacd743404d234c2fd483a71508f3636", alerting["note"])
         probe = {i["name"]: i for i in backup["detail"]}["freshness probe"]
         self.assertEqual(probe["status"], "gap")
         self.assertIn("deferred gap by owner decision", probe["note"])
         self.assertIn("not approved or planned implementation", probe["note"])
+        self.assertIn("held outside OpenBao", probe["note"])
         # the santa schedule/retention and the playlist exposure are the
         # 2026-12-20 owner decisions, now live and coordinator-reviewed
         schedule = backup["schedule"]
