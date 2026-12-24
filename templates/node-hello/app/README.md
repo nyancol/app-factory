@@ -25,6 +25,11 @@ Zero npm dependencies — Node's standard library, `node:http` and
   handling, graceful shutdown (SIGTERM/SIGINT), multi-stage non-root
   Dockerfile with a healthcheck, compose with the shared external networks
   and an env-driven `PORT`.
+- Release workflow (`.github/workflows/release.yml`) — a `v*` tag verifies
+  package version and `CHANGELOG.md` entry, runs the smoke suite, builds the
+  Docker image, attaches an SPDX SBOM, publishes the GitHub Release, then
+  fast-forwards the `production` branch. Arcane syncs `production` and
+  redeploys prod; `main` merges do not deploy prod.
 - `.agents/skills/` — the base ops runbooks every App Factory app is born
   with (router, dev-env, data, observe, preview, incident, runner, ship),
   still speaking the template placeholder — specialize them to the app
@@ -44,6 +49,9 @@ bao-operator kit provisions instead of an env file.
 
 ## Deployment contract
 
+- Production Arcane GitOps syncs the `production` branch (every 5 minutes,
+  redeployPolicy `running`, built from source); that branch is advanced only
+  by the tag-driven release workflow after the GitHub Release is published.
 - `compose.yaml` attaches `caddy_public` (proxy + zerobyte reach the
   container as `http://hello:<PORT>`) and `openbao_default` (the boot loader
   reaches OpenBao as `http://openbao:8200`), keeps data in the `hello-data`

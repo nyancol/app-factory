@@ -21,15 +21,15 @@
         "project_id": "1d953256-d2eb-4128-b153-2a592cd88019",
         "project_directory": "Secret_Santa",
         "repository_url": "https://github.com/nyancol/secret-santa/",
-        "branch": "main",
+        "branch": "production",
         "compose_path": "compose.yaml",
         "mode": "deploy",
-        "redeploy_policy": "never",
+        "redeploy_policy": "running",
         "sync_interval_minutes": 5,
         "auto_sync": true,
         "pull_image_after_sync": false,
         "redeploy_after_sync": false,
-        "evidence": "Arcane v3.3.1 read on 2026-12-19: GET /api/agents/0/gitops/syncs + GET /api/agents/0/projects/{id}/runtime; the live OpenAPI spec defines syncInterval in minutes (5 here); re-read 2026-12-20: after secret-santa PR #66 merged, the automatic redeploy ran at 10:44:59Z (current app container), then the coordinator set redeployPolicy=never (owner files-only choice) and Arcane normalized redeployAfterSync=false; pullImageAfterSync followed to false after the approved Santa redeploy"
+        "evidence": "Arcane v3.3.1 live 2026-12-24T22:43Z: GET /api/agents/0/gitops/syncs + GET /api/agents/0/projects/{id}/runtime; sync 1f572515-b518-4a1b-9433-5b4b88b69b8c project 1d953256-d2eb-4128-b153-2a592cd88019 branch production, redeployPolicy running, redeployAfterSync false, syncInterval 5 min, pullImageAfterSync false, lastSyncCommit d14fb483f183ccd0882d4e7aabec069c6d363fc5 success; production head = main baseline commit; containers unchanged/running; production fast-forwarded only by release workflow"
       }
     }
   },
@@ -575,7 +575,7 @@
             "repository": "nyancol/secret-santa",
             "path": ".github/workflows/release.yml"
           },
-          "note": "a v* tag push verifies the package version and a CHANGELOG entry, builds, attaches an SPDX SBOM and publishes the GitHub Release; the workflow performs no deploys"
+          "note": "a v* tag push verifies the package version and a CHANGELOG entry, builds, attaches an SPDX SBOM and publishes the GitHub Release; the app release workflow promotes the release commit to the production branch (fast-forward only), which Arcane syncs and redeploys prod — main-branch merges do not deploy prod; production-branch promotion is being added to release.yml by the owning app-repo PR in parallel, tracked in the 'release-driven production deployment' detail item"
         },
         {
           "name": "release process",
@@ -587,9 +587,14 @@
           "note": "npm version makes the bump plus changelog entry, a release PR is prepared, the human merges and pushes the tag; agents never push tags or merge release PRs"
         },
         {
+          "name": "release-driven production deployment",
+          "status": "planned",
+          "note": "planned: the owning nyancol/secret-santa release workflow PR adds the production-branch promotion step (post-release ancestry check plus fast-forward push of the release commit); gh read of main .github/workflows/release.yml on 2026-12-24 shows no production promotion yet; this item flips to current after the PR merges and the first release verification confirms production advanced and Arcane redeployed"
+        },
+        {
           "name": "immutable artifact promotion",
           "status": "planned",
-          "note": "prod promotion is currently by source (main merge, Arcane rebuilds at deploy); publishing a registry image and pinning its digest would make artifacts immutable — owner decision"
+          "note": "prod promotion is currently by source via the production branch advanced by the release workflow (Arcane rebuilds at deploy into secret-santa:latest); publishing a registry image and pinning its digest would make artifacts immutable — owner decision"
         }
       ]
     },

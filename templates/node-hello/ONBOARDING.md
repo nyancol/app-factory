@@ -34,7 +34,7 @@ checkout by `new-app.sh` with the placeholder substituted:
 | `.agents/skills/ops-preview` | Single preprod slot claim + green verification (agent: verify-only) |
 | `.agents/skills/ops-incident` | Prod watch + git-revert rollback (explicit order only) |
 | `.agents/skills/ops-runner` | Self-hosted github-runner health watch, read-only |
-| `.agents/skills/ops-ship` | Monthly patching inspection + version cut (release PR + tag, human applies) |
+| `.agents/skills/ops-ship` | Monthly patching inspection + version cut (release PR + tag, human applies; the tag releases and promotes `production`) |
 
 They are **generic operator material**: every app name, host, container and
 KV path in them is still the `hello` placeholder. Specializing them is part
@@ -78,8 +78,9 @@ Decide once, up front (everything else derives from these):
 ## 2. Application repository
 
 - [ ] Create the GitHub repository `nyancol/<slug>`, push the checkout
-      (the template ships a minimal `ci.yml` — smoke + Docker build, actions
-      pinned by SHA).
+      (the template ships a minimal `ci.yml` — smoke + Docker build — and
+      the tag-driven `release.yml` that publishes the GitHub Release and
+      promotes `production`, actions pinned by SHA).
 - [ ] CI green on main. When the app gains dependencies, adopt the
       santa-grade gates (typecheck, lint, audit at high or worse,
       betterleaks secret scan, Semgrep SAST — copy from `secret-santa`).
@@ -149,8 +150,14 @@ Follow the arcane skill for API mechanics
 (`selfhosted-deployments/.agents/skills/arcane/SKILL.md`; the live instance
 is v3.3.1 — use the `/api/agents/0/...` paths of the live spec):
 
+- [ ] Create the initial `production` branch at the desired baseline —
+      current `main` HEAD or the latest release (`git branch production
+      <commit> && git push origin production`). It is the branch Arcane
+      deploys; `main` merges do not deploy prod.
 - [ ] Owner/operator creates the Arcane gitops sync + project for
-      `nyancol/<slug>` (composePath `compose.yaml`, build from source).
+      `nyancol/<slug>` with branch `production`, autoSync every 5 minutes
+      (`syncInterval` 5), `redeployPolicy` `running` built from source,
+      `redeployAfterSync` false (composePath `compose.yaml`).
 - [ ] Arcane-managed prod env holds only the bootstrap pair
       (`BAO_ROLE_ID`, `BAO_SECRET_ID`) plus structural overrides —
       notably `PORT` if the owner chose a non-default port. No other
@@ -158,6 +165,11 @@ is v3.3.1 — use the `/api/agents/0/...` paths of the live spec):
 - [ ] Sync + redeploy; verify: container running/healthy, boot logs show
       the OpenBao fetch-and-revoke, `GET /api/healthz` → 200 with
       `status ok`, `db ok`.
+- [ ] Verify release-gating: the release workflow promotes a pushed `v*`
+      tag to `production` (fast-forward only), the `production` branch HEAD
+      equals the tag commit, and Arcane redeploys prod past the sync window.
+      A `main` merge alone advances nothing in Arcane — it syncs
+      `production`, so no deploy happens until a release tag promotes it.
 - [ ] Read the sync/project facts from the live Arcane API and fill the
       manifest's `application.platform.arcane` block (the santa block is
       the shape reference; ids/names are read, never guessed).
@@ -247,9 +259,10 @@ stages, in the proven order:
 The app is "onboarded" when all of these hold:
 
 - [ ] `python3 tools/validate.py apps/` green with the new manifest;
-- [ ] CI green in the app repository;
+- [ ] CI green in the app repository; the release workflow runs green and a
+      release tag advances `production` with Arcane redeploying;
 - [ ] prod container healthy with `platform.arcane` facts recorded from a
-      live read;
+      live read (branch `production`, redeployPolicy `running`);
 - [ ] `healthz` verified through the public route; hook path publicly 404;
 - [ ] a fresh verified zerobyte snapshot with the full include set, alert
       assignment live, scratch rehearsal passed and recorded;

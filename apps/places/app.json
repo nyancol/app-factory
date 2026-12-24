@@ -18,7 +18,7 @@
         "project_id": "36946de3-3260-43c4-aefe-d7809cfec4dd",
         "project_directory": "Places",
         "repository_url": "https://github.com/nyancol/1001-restaurants",
-        "branch": "main",
+        "branch": "production",
         "compose_path": "compose.yaml",
         "mode": "deploy",
         "redeploy_policy": "running",
@@ -26,7 +26,7 @@
         "auto_sync": true,
         "pull_image_after_sync": false,
         "redeploy_after_sync": false,
-        "evidence": "Arcane v3.3.1 read 2026-12-19T23:39Z: GET /api/agents/0/gitops/syncs + GET /api/agents/0/projects/{id}/runtime; the live OpenAPI spec defines syncInterval in minutes (5 here); unlike santa and brick this sync records redeployPolicy running with pullImageAfterSync and redeployAfterSync false while the runtime shows the project built from source and healthy on the synced main HEAD"
+        "evidence": "Arcane v3.3.1 live 2026-12-24T22:43Z: GET /api/agents/0/gitops/syncs + GET /api/agents/0/projects/{id}/runtime; sync 1265c216-02a1-4bf7-b388-8deed271e87b project 36946de3-3260-43c4-aefe-d7809cfec4dd branch production, redeployPolicy running, redeployAfterSync false, syncInterval 5 min, pullImageAfterSync false, lastSyncCommit 3b1d8194161158c0e69d4a57e47b667e042870e3 success; production head = main baseline commit; containers unchanged/running; production fast-forwarded only by release workflow"
       }
     }
   },
@@ -535,7 +535,7 @@
             "repository": "nyancol/1001-restaurants",
             "path": ".github/workflows/release.yml"
           },
-          "note": "a v* tag push verifies the package version and a CHANGELOG entry, builds (server, web and docker), attaches an SBOM and publishes the GitHub Release; the workflow performs no deploys — production follows main separately"
+          "note": "a v* tag push verifies the package version and a CHANGELOG entry, builds (server, web and docker), attaches an SBOM and publishes the GitHub Release; the app release workflow promotes the release commit to the production branch (fast-forward only), which Arcane syncs and redeploys prod — main-branch merges do not deploy prod; production-branch promotion is being added to release.yml by the owning app-repo PR in parallel, tracked in the 'release-driven production deployment' detail item"
         },
         {
           "name": "release process",
@@ -547,9 +547,14 @@
           "note": "npm version makes the bump plus changelog entry, the human pushes the tag; releases are cut when it matters, not on every merge; latest release v0.4.0 (2026-12-12, feedback feature plus multi-line vault value fix)"
         },
         {
+          "name": "release-driven production deployment",
+          "status": "planned",
+          "note": "planned: the owning nyancol/1001-restaurants release workflow PR adds the production-branch promotion step (post-release ancestry check plus fast-forward push of the release commit); gh read of main .github/workflows/release.yml on 2026-12-24 shows no production promotion yet; this item flips to current after the PR merges and the first release verification confirms production advanced and Arcane redeployed"
+        },
+        {
           "name": "immutable artifact promotion",
           "status": "planned",
-          "note": "prod promotion is currently by source (main merge, Arcane rebuilds at deploy into a project-scoped image); publishing a registry image and pinning its digest would make artifacts immutable — owner decision"
+          "note": "prod promotion is currently by source via the production branch advanced by the release workflow (Arcane rebuilds at deploy into a project-scoped places:latest image); publishing a registry image and pinning its digest would make artifacts immutable — owner decision"
         }
       ]
     },

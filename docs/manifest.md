@@ -95,8 +95,9 @@ Canonical environments are `dev`, `preprod`, `prod`:
   paths (KV prefixes, the OpenBao JWT bound claim, the GitHub environment)
   say `preprod` and are not renamed to `test`. Display names such as the
   Pocket-ID `[Test]` client suffix are labels, not environments.
-- **prod** — live, deployed by Arcane GitOps from the app repository's main
-  branch.
+- **prod** — live, deployed by Arcane GitOps from the app repository's
+  `production` branch, which is fast-forwarded only by the app's tag-driven
+  release workflow after the GitHub Release is published.
 
 The schema accepts only these three keys under `environments` (at least one
 required); anything else — including a `test` or `staging` key — is rejected

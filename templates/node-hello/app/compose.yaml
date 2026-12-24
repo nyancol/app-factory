@@ -1,6 +1,8 @@
 # Base compose file — production defaults, variable names mirror .env.example
 # and the OpenBao-managed environment. Production is deployed by Arcane
-# GitOps (sync + redeploy from the app repository's main branch); the
+# GitOps from the app repository's `production` branch (sync + redeploy,
+# every 5 minutes); `production` is advanced only by the tag-driven release
+# workflow — main-branch merges do not deploy prod. The
 # Arcane-managed env holds only the OpenBao bootstrap (BAO_ROLE_ID +
 # BAO_SECRET_ID, plain env values) plus structural overrides — every app
 # secret is fetched at boot by docker/prod-entrypoint.mjs from
