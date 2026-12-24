@@ -326,7 +326,7 @@
           "volume": "hello-data",
           "note": "named volume of the compose project hello; SQLite in WAL mode; the live db/-wal/-shm set is never a backup input — the app writes the app-consistent /data/app-backup.db on webhook demand (see operations.backup)"
         },
-        "note": "planned: built from source at deploy time (image hello:latest) and publishes no host port; the Arcane environment holds only the OpenBao bootstrap pair plus structural values — every secret is fetched at boot by the entrypoint; the reverse_proxy site :8100 and upstream hello:3000 are placeholder coordinates — the listener port is assigned with the owner when the route is added, and the upstream port must equal the PORT the prod env actually sets (the compose default is 3000; places prod runs 5173 against the same pattern)"
+        "note": "planned: built from source at deploy time (image hello:latest) and publishes no host port; Arcane syncs the production branch (every 5 minutes, redeployPolicy running) which is advanced only by the tag-driven release workflow — main merges do not deploy prod; the Arcane environment holds only the OpenBao bootstrap pair plus structural values — every secret is fetched at boot by the entrypoint; the reverse_proxy site :8100 and upstream hello:3000 are placeholder coordinates — the listener port is assigned with the owner when the route is added, and the upstream port must equal the PORT the prod env actually sets (the compose default is 3000; places prod runs 5173 against the same pattern)"
       },
       "identity": {
         "openbao": {
@@ -460,8 +460,17 @@
       "detail": [
         {
           "name": "tag-driven release",
+          "status": "planned",
+          "reference": {
+            "repository": "nyancol/hello",
+            "path": ".github/workflows/release.yml"
+          },
+          "note": "ships with the template payload: a v* tag push verifies package.json version and a CHANGELOG.md entry, runs the smoke suite, builds Docker, attaches an SPDX SBOM, publishes the GitHub Release, then verifies the release commit descends from main and fast-forwards the production branch (never force-pushed); Arcane syncs production and redeploys prod while main merges do not deploy prod; agents never push tags; flips to current after the app's first release verification"
+        },
+        {
+          "name": "immutable artifact promotion",
           "status": "gap",
-          "note": "not shipped by the template: the standard release flow (version bump plus changelog entry, release PR, v* tag push verifying and publishing) is copied from the santa release.yml shape when the app needs releases; prod promotion stays source-based via Arcane until the immutable-artifact decision lands platform-wide"
+          "note": "prod promotion is by source via the production branch advanced by the release workflow (Arcane rebuilds at deploy); publishing a registry image and pinning its digest would make artifacts immutable — owner decision, not yet planned in the template"
         }
       ]
     },
@@ -599,7 +608,7 @@
     },
     "drift": {
       "status": "gap",
-      "note": "partially covered, identical to the three real apps: application compose drift is handled by Arcane (autoSync pulls the canonical compose every 5 minutes and the runtime exposes the synced commit); OpenBao desired-state drift is not detected automatically",
+      "note": "partially covered, identical to the three real apps: application compose drift is handled by Arcane (autoSync pulls the canonical compose from the production branch every 5 minutes and the runtime exposes the synced commit); OpenBao desired-state drift is not detected automatically",
       "detail": [
         {
           "name": "compose-file drift",

@@ -109,8 +109,9 @@ One OpenBao identity per app per tier, with the tier-appropriate auth:
 ## Platform practices (verified facts, not universal claims)
 
 The statements below were verified on 2026-12-19/20 against the live systems
-and the owning repositories. They are the owner's current practice — do not
-generalize them beyond this platform without re-verification:
+and the owning repositories, with the deployment practice re-verified on
+2026-12-24. They are the owner's current practice — do not generalize them
+beyond this platform without re-verification:
 
 - **30-day secret expiry.** Pocket-ID client secrets are created with a
   30-day `expiresAt` (owner policy since 2026-12-08); OpenBao AppRole
@@ -123,10 +124,18 @@ generalize them beyond this platform without re-verification:
   working until they re-read.
 - **Secrets delivery.** OpenBao KV v2 under mount `secret`; per-app/per-env
   prefixes; loaders fetch-and-revoke (no long-lived tokens in workloads).
-- **Deployment.** Arcane GitOps syncs the app repository into a project and
-  redeploys per its policy (santa: every 5 minutes — `syncInterval` is
-  minutes — redeploy always, built from source). OpenBao config files sync
-  into the OpenBao project but the bootstrap that applies them runs manually.
+- **Deployment.** App production Arcane GitOps syncs track the app
+  repository's `production` branch (autoSync every 5 minutes — `syncInterval`
+  is minutes — `redeployPolicy`: `running`, `redeployAfterSync`: false, built
+  from source; `pullImageAfterSync` is false for santa and places and true
+  for brick; verified live 2026-12-24). The `production` branch is
+  fast-forwarded only by the app's tag-driven release workflow after the
+  GitHub Release is published; `main`-branch merges do not deploy prod.
+  Rollback is a `git revert` on `main` followed by a new patch release tag
+  promoting the revert. No deploy credential is added to app repos (the
+  release workflow uses only the workflow's `GITHUB_TOKEN` with
+  `contents: write`). OpenBao config files sync into the OpenBao project but
+  the bootstrap that applies them runs manually.
 - **Observability.** One shared LGTM stack (`Lgtm/compose.yaml`), OTLP over
   the shared `telemetry` network at `http://lgtm:4318` (loopback-only for
   host-run instances), instances distinguished by `service.name` and

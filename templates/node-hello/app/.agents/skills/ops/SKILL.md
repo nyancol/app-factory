@@ -12,8 +12,10 @@ Load the one you need; do not load all seven.
 ## Family conventions (every ops-* skill inherits these)
 
 - **Ownership:** the agent verifies and prepares — it never applies. Deploys
-  are Arcane's (gitops sync + redeploy from `main`); merging PRs, claiming
-  the preprod slot and pushing `v*` tags are human actions. The two
+  are Arcane's (gitops sync of the `production` branch + redeploy); the
+  `production` branch is advanced only by the tag-driven release workflow,
+  and merging to `main` does not deploy prod. Merging PRs, claiming the
+  preprod slot and pushing `v*` tags are human actions. The two
   prod-mutating exceptions (incident rollback, zerobyte restore) run ONLY on
   explicit owner order.
 - **Secrets:** values live in OpenBao and never in a repository, compose

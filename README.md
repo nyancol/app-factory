@@ -23,9 +23,11 @@ values. See [`docs/boundaries.md`](docs/boundaries.md) for the full charter.
   `secret/<app>/<env>/`, field-name inventories in manifests, values in no
   repository ever. Owner practice: 30-day secret expiry with overlap-safe
   rotation (verified, not assumed universal).
-- **Delivery:** reusable build/test/release workflows, immutable artifact
-  promotion (currently source-promotion via Arcane), Arcane sync + deploy +
-  runtime verification.
+- **Delivery:** reusable build/test/release workflows, release-gated
+  production promotion (a `v*` tag publishes the GitHub Release and
+  fast-forwards the `production` branch, which Arcane syncs and deploys),
+  immutable artifact promotion still planned, Arcane sync + deploy + runtime
+  verification.
 - **Operations:** LGTM observability, health checks, backup/restore,
   rotation/expiry, drift detection, audit, offboarding, least privilege —
   each recorded per app with an explicit `current` / `planned` / `gap` status
@@ -72,10 +74,11 @@ templates/
                                    minimal hello-world app that already carries
                                    the production qualities (healthz, OpenBao
                                    boot loader, Pocket-ID OIDC skeleton, backup
-                                   snapshot contract, compliant container story)
-                                   plus an example manifest and an onboarding
-                                   checklist — starting a new app is
-                                   new-app.sh + the checklist
+                                   snapshot contract, compliant container story,
+                                   tag-driven release workflow that publishes and
+                                   promotes production) plus an example manifest
+                                   and an onboarding checklist — starting a new
+                                   app is new-app.sh + the checklist
 ```
 
 ## Quick start
@@ -162,11 +165,14 @@ standard requires — the `/api/healthz` health endpoint, the OpenBao AppRole
 boot loader, the optional Pocket-ID OIDC skeleton, the backup snapshot
 contract (`POST /api/v1/backup/snapshot`, bearer-gated, integrity-checked,
 the zerobyte include/exclude shape), structured JSON logs, graceful
-shutdown, and the compliant container story (multi-stage pinned non-root
-image, healthcheck, compose with the shared external networks and an
-env-driven `PORT`). It ships an example manifest (placeholder `hello`
-values, validated by the same schema and validator, but not a registered
-application under `apps/`), the base agent-skills set (`.agents/skills/` —
+shutdown, the compliant container story (multi-stage pinned non-root image,
+healthcheck, compose with the shared external networks and an env-driven
+`PORT`), and a tag-driven release workflow that verifies the version and
+changelog, builds, publishes the GitHub Release and fast-forwards the
+`production` branch that Arcane deploys. It ships an example manifest
+(placeholder `hello` values, validated by the same schema and validator, but
+not a registered application under `apps/`), the base agent-skills set
+(`.agents/skills/` —
 the ops runbooks the three reference apps share, generic with the
 placeholder in place), the `new-app.sh` scaffolder, and the
 [`ONBOARDING.md`](templates/node-hello/ONBOARDING.md) checklist that walks

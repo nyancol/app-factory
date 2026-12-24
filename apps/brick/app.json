@@ -18,15 +18,15 @@
         "project_id": "5115b151-631e-4891-92e2-451cf785b953",
         "project_directory": "brick-tracker",
         "repository_url": "https://github.com/nyancol/Brick-Master-Tracker",
-        "branch": "main",
+        "branch": "production",
         "compose_path": "compose.yaml",
         "mode": "deploy",
-        "redeploy_policy": "always",
+        "redeploy_policy": "running",
         "sync_interval_minutes": 5,
         "auto_sync": true,
         "pull_image_after_sync": true,
-        "redeploy_after_sync": true,
-        "evidence": "Arcane v3.3.1 read on 2026-12-20: GET /api/agents/0/gitops/syncs + GET /api/agents/0/projects/{id}/runtime; the live OpenAPI spec defines syncInterval in minutes (5 here)"
+        "redeploy_after_sync": false,
+        "evidence": "Arcane v3.3.1 live 2026-12-24T22:43Z: GET /api/agents/0/gitops/syncs + GET /api/agents/0/projects/{id}/runtime; sync 05dfed49-755c-4865-8d0a-9ab7dfef8b6b project 5115b151-631e-4891-92e2-451cf785b953 branch production, redeployPolicy running, redeployAfterSync false, syncInterval 5 min, pullImageAfterSync true, lastSyncCommit 42e1b01de4165d2e70b1bc599dc748033bd1ab1e success; production head = main baseline commit; containers unchanged/running; production fast-forwarded only by release workflow"
       }
     }
   },
@@ -487,7 +487,7 @@
             "repository": "nyancol/Brick-Master-Tracker",
             "path": ".github/workflows/release.yml"
           },
-          "note": "a v* tag push verifies the package version and a CHANGELOG entry, builds (server plus docker), attaches an SBOM and publishes the GitHub Release; the workflow performs no deploys — production follows main separately"
+          "note": "a v* tag push verifies the package version and a CHANGELOG entry, builds (server plus docker), attaches an SBOM and publishes the GitHub Release; the app release workflow promotes the release commit to the production branch (fast-forward only), which Arcane syncs and redeploys prod — main-branch merges do not deploy prod; production-branch promotion is being added to release.yml by the owning app-repo PR in parallel, tracked in the 'release-driven production deployment' detail item"
         },
         {
           "name": "release process",
@@ -499,9 +499,14 @@
           "note": "pnpm version makes the bump plus changelog entry, a release PR is prepared, the human merges and pushes the tag; agents never push tags or merge release PRs; latest release v0.6.0 (2026-12-12)"
         },
         {
+          "name": "release-driven production deployment",
+          "status": "planned",
+          "note": "planned: the owning nyancol/Brick-Master-Tracker release workflow PR adds the production-branch promotion step (post-release ancestry check plus fast-forward push of the release commit); gh read of main .github/workflows/release.yml on 2026-12-24 shows no production promotion yet; this item flips to current after the PR merges and the first release verification confirms production advanced and Arcane redeployed"
+        },
+        {
           "name": "immutable artifact promotion",
           "status": "planned",
-          "note": "prod promotion is currently by source (main merge, Arcane rebuilds at deploy into a project-scoped image); publishing a registry image and pinning its digest would make artifacts immutable — owner decision"
+          "note": "prod promotion is currently by source via the production branch advanced by the release workflow (Arcane rebuilds at deploy into a project-scoped brick-tracker:latest image); publishing a registry image and pinning its digest would make artifacts immutable — owner decision"
         }
       ]
     },
