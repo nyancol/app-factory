@@ -726,6 +726,29 @@
           ]
         },
         {
+          "name": "prod gift media (receipts)",
+          "status": "planned",
+          "store": "/data/receipts inside the secret-santa_secret-santa-data volume (GIFT_MEDIA_DIR default dirname(DATABASE_PATH)/receipts; zerobyte mounts the volume read-only at /santa-data, so the store path is /santa-data/receipts)",
+          "include": [
+            "/receipts"
+          ],
+          "disposable": false,
+          "note": "Decision 2026-12-24: INCLUDE /santa-data/receipts in job 8WfAP7pV next to the ads media — user-generated, irreplaceable photos; a DB-only restore would leave gift_receipts/gift_receipt_photos rows pointing at missing files. Application status: PENDING — job 8WfAP7pV includes only app-backup.db and ads (snapshot 7cf9bdde); zerobyte v0.46.0 job include lists are UI/API-only (provisioning.json covers repositories/volumes only), so owner action via the zerobyte UI or a fresh short-lived API key is required.",
+          "evidence": [
+            {
+              "repository": "nyancol/secret-santa",
+              "path": "package.json",
+              "ref": "v0.16.0",
+              "note": "Secret Santa v0.16.0 (tag 07742a94, released 2026-12-24, PR #67) adds gift receipt confirmation with optional appreciation photos; GIFT_MEDIA_DIR is unset in prod, so the default dirname(DATABASE_PATH)/receipts = /data/receipts in the container applies, stored at /santa-data/receipts in the secret-santa-data volume zerobyte mounts read-only at /santa-data"
+            },
+            {
+              "repository": "nyancol/app-factory",
+              "path": "docs/backup-procedure.md",
+              "note": "scope decision 2026-12-24: include /santa-data/receipts (volume-relative /receipts) next to /ads — user-generated, irreplaceable; the live job 8WfAP7pV currently includes only /santa-data/app-backup.db and /santa-data/ads as verified by snapshot 7cf9bdde contents (playlist absent), and zerobyte v0.46.0 job include lists are UI/API-only (provisioning.json covers repositories/volumes only) — application PENDING owner action via the zerobyte UI or a fresh short-lived API key"
+            }
+          ]
+        },
+        {
           "name": "prod playlist (host directory)",
           "status": "gap",
           "store": "host path /home/yann/Documents/santa-data/playlist, bind-mounted read-only at /data/playlist (live 2026-12-20)",
@@ -912,7 +935,7 @@
     }
   },
   "verification": {
-    "date": "2026-12-20",
+    "date": "2026-12-24",
     "sources": [
       {
         "kind": "repo",
@@ -1052,6 +1075,19 @@
         "label": "post-migration verification (exposure)",
         "location": "cloudflared log + Arcane ReverseProxy sync (selfhosted-deployments PR #25)",
         "detail": "switch 2026-12-20 ~21:13 UTC: PR #25 merged 21:11:52Z as 03d438c120a1927ec3c4dbaec10ebd262764c26c (ingress now in git at ReverseProxy/cloudflared/config.yml), Arcane ReverseProxy sync lastSyncCommit 03d438c1…, redeploy ran (caddy, pocket-id healthy, cloudflared recreated); cloudflared logged 'Updated to new configuration' at 21:13:36Z — exactly the 13 routes plus the catch-all from the mounted config.yml; hostname checks: santa 200 (prod), santa-staging 502 (preprod stopped, the pre-migration baseline)"
+      },
+      {
+        "kind": "repo",
+        "label": "application repository (gift media v0.16.0)",
+        "location": "nyancol/secret-santa",
+        "ref": "v0.16.0",
+        "detail": "Secret Santa v0.16.0 (tag 07742a94, released 2026-12-24, PR #67) adds gift receipt confirmation with optional appreciation photos written to GIFT_MEDIA_DIR; unset in prod, so the default dirname(DATABASE_PATH)/receipts = /data/receipts in the container applies"
+      },
+      {
+        "kind": "live_config",
+        "label": "zerobyte gift-media scope evidence",
+        "location": "zerobyte (read-only reads) on the homelab host",
+        "detail": "job 8WfAP7pV (secret-santa-backup-to-pi) includes only /santa-data/app-backup.db and /santa-data/ads — snapshot 7cf9bdde contents confirm exactly those paths, playlist absent; /santa-data/receipts is not yet included; zerobyte v0.46.0 job include lists are UI/API-only (provisioning.json covers repositories/volumes only); decision 2026-12-24: include /santa-data/receipts next to the ads media — application PENDING owner action via the zerobyte UI or a fresh short-lived API key"
       }
     ]
   }
